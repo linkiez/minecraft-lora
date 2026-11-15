@@ -129,6 +129,8 @@ made the model copy objects from it.
 | `MIN_KEYED_COVERAGE` | 0.35 | Minimum share of the silhouette the keyed drawing must cover; below it the texture falls back to the source outline |
 | `GLOW_MAX_WHITENING` / `GLOW_TOLERANCE` | 0.7 / 40 | The model often paints a pale halo around the object. A lightened key colour (up to 70 % of the way to white) that touches the background is removed as glow, so white objects survive |
 | `TINT_HUE_TOLERANCE` / `MAX_ACCEPTABLE_TINT` | 12 / 0.10 | Share of visible pixels sharing the key's hue above which the model is judged to have tinted the drawing (for example cyan leaves on a cyan background) |
+| `CONTOUR_SMOOTHING_PER_SOURCE_PIXEL` | 0.12 | The model copies the stair steps of the 16 px source into its outline. The alpha contour is blurred by this many source pixels and re-steepened, which rounds steps and thin spikes |
+| `TINT_SPECK_MAX_AREA_FRACTION` | 0.004 | Key-hued blobs smaller than this share of the image are hidden as background leftovers; larger ones count as a tinted drawing |
 | `MAX_KEY_ATTEMPTS` | 2 | A tinted render is redone once on the key colour furthest from the colours the model actually drew; the cleaner attempt wins |
 
 The key colour is measured on the render, where the source silhouette is empty, because the model never reproduces it

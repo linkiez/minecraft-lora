@@ -266,3 +266,33 @@ def test_alternative_key_avoids_the_colours_the_model_drew() -> None:
 
     assert alternative is not None and alternative.name == "magenta"
     assert alternative_key_colour(source, teal_drawing, ("cyan", "magenta", "green")) is None
+
+
+def test_contour_jaggies_copied_from_the_source_are_rounded_off() -> None:
+    key = KEY_COLOURS["cyan"]
+    size = 1024
+    pixels = np.asarray(Image.new("RGB", (size, size), key)).copy()
+    pixels[200:800, 200:800] = OBJECT_COLOUR
+    pixels[500:506, 170:200] = OBJECT_COLOUR  # a thin spike of a pixel stair sticking out of the edge
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.paste(Image.new("RGBA", (10, 10), (*OBJECT_COLOUR, 255)), (3, 3))
+
+    _, alpha = extract_cutout(Image.fromarray(pixels), frame, key, (size, size))
+
+    assert np.asarray(alpha)[503, 185] < 128  # the spike is smoothed away
+    assert np.asarray(alpha)[500, 500] == 255  # the body is untouched
+
+
+def test_small_key_hued_specks_inside_the_drawing_are_hidden() -> None:
+    key = KEY_COLOURS["cyan"]
+    size = 160
+    pixels = np.asarray(Image.new("RGB", (size, size), key)).copy()
+    pixels[30:130, 30:130] = (30, 90, 40)
+    pixels[70:74, 70:74] = (0, 150, 130)  # leftover of the background tinting a dark area
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.paste(Image.new("RGBA", (10, 10), (30, 90, 40, 255)), (3, 3))
+
+    _, alpha = extract_cutout(Image.fromarray(pixels), frame, key, (size, size))
+
+    assert np.asarray(alpha)[72, 72] == 0
+    assert np.asarray(alpha)[50, 50] == 255

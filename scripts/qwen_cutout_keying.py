@@ -44,6 +44,13 @@ GLOW_TOLERANCE = 40.0
 GLOW_SOFTNESS_PER_SOURCE_PIXEL = 0.1
 # A drawing tinted by the key (cyan leaves on a cyan background) loses those pixels to the keying. Pixels this
 # close in hue (OpenCV hue is 0-179) and this saturated count as tinted; the render is retried on another key.
+# The model copies the stair steps of the 16 px source into its contour; blurring the alpha and re-steepening it
+# rounds steps and square notches smaller than this many source pixels without moving the overall shape.
+CONTOUR_SMOOTHING_PER_SOURCE_PIXEL = 0.12
+CONTOUR_SMOOTHING_STEEPNESS = 5.0
+# Isolated key-hued specks (a leftover of the background inside a dark area) are removed below this area share.
+TINT_SPECK_MAX_AREA_FRACTION = 0.004
+TINT_SPECK_GROW_PER_SOURCE_PIXEL = 0.04
 TINT_HUE_TOLERANCE = 12
 TINT_MIN_SATURATION = 90
 TINT_MIN_VALUE = 80
@@ -130,15 +137,40 @@ def alternative_key_colour(frame: Image.Image, rendered: Image.Image, tried: tup
     return ranked[0] if ranked else None
 
 
-def key_tint(rgb: Image.Image, alpha: Image.Image, key: tuple[int, int, int]) -> float:
-    """Fraction of visible pixels that are saturated and share the key's hue, i.e. drawing the key has tinted."""
-    hsv = cv2.cvtColor(np.asarray(rgb.convert("RGB"), dtype=np.uint8), cv2.COLOR_RGB2HSV)
+def _tinted_mask(rgb: np.ndarray, key: tuple[int, int, int]) -> np.ndarray:
+    """Pixels that are saturated and share the hue of the key."""
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     key_hue = int(cv2.cvtColor(np.array([[key]], dtype=np.uint8), cv2.COLOR_RGB2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[..., 0].astype(np.int16) - key_hue)
     hue_gap = np.minimum(hue_gap, 180 - hue_gap)
+    return (hue_gap <= TINT_HUE_TOLERANCE) & (hsv[..., 1] >= TINT_MIN_SATURATION) & (hsv[..., 2] >= TINT_MIN_VALUE)
+
+
+def key_tint(rgb: Image.Image, alpha: Image.Image, key: tuple[int, int, int]) -> float:
+    """Fraction of visible pixels that are saturated and share the key's hue, i.e. drawing the key has tinted."""
     visible = np.asarray(alpha, dtype=np.uint8) > OPAQUE_ALPHA_THRESHOLD
-    tinted = visible & (hue_gap <= TINT_HUE_TOLERANCE) & (hsv[..., 1] >= TINT_MIN_SATURATION) & (hsv[..., 2] >= TINT_MIN_VALUE)
+    tinted = visible & _tinted_mask(np.asarray(rgb.convert("RGB"), dtype=np.uint8), key)
     return float(tinted.sum()) / max(1, int(visible.sum()))
+
+
+def _remove_tint_specks(alpha: np.ndarray, rgb: np.ndarray, key: tuple[int, int, int], pixel_scale: float) -> np.ndarray:
+    """Hide small key-hued blobs; large ones are a tinted drawing and are left to the retry on another key."""
+    tinted = _tinted_mask(rgb, key) & (alpha > 0.5)
+    labels_count, labels, stats, _ = cv2.connectedComponentsWithStats(tinted.astype(np.uint8), connectivity=8)
+    limit = TINT_SPECK_MAX_AREA_FRACTION * alpha.size
+    small = [i for i in range(1, labels_count) if stats[i, cv2.CC_STAT_AREA] <= limit]
+    if not small:
+        return alpha
+    width = max(1, int(round(pixel_scale * TINT_SPECK_GROW_PER_SOURCE_PIXEL))) * 2 + 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (width, width))
+    grown = cv2.dilate(np.isin(labels, small).astype(np.uint8), kernel)
+    return np.where(grown > 0, 0.0, alpha)
+
+
+def _smooth_contour(alpha: np.ndarray, pixel_scale: float) -> np.ndarray:
+    """Round pixel stairs in the alpha contour."""
+    blurred = cv2.GaussianBlur(alpha, (0, 0), pixel_scale * CONTOUR_SMOOTHING_PER_SOURCE_PIXEL)
+    return np.clip((blurred - 0.5) * CONTOUR_SMOOTHING_STEEPNESS + 0.5, 0.0, 1.0)
 
 
 def flatten_on_key(frame: Image.Image, key: KeyColour) -> Image.Image:
@@ -240,6 +272,7 @@ def extract_cutout(
     keyed_alpha = key_alpha(resized, tuple(measured))
     halo = glow_mask(pixels, measured, pixel_scale)
     alpha = np.minimum(_fill_enclosed_specks(keyed_alpha, source_mask), grown) * (1.0 - halo)
+    alpha = _smooth_contour(_remove_tint_specks(alpha, np.asarray(resized, dtype=np.uint8), key, pixel_scale), pixel_scale)
 
     silhouette_area = float(grown.sum())
     if silhouette_area <= 0.0 or float(alpha.sum()) / silhouette_area < MIN_KEYED_COVERAGE:
