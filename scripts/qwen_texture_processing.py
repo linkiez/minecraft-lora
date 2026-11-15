@@ -21,11 +21,18 @@ from texture_frames import (
 from generate_pbr_maps import generate_for_texture, save_image_atomic
 from purebdcraft_creative import prompt_for, texture_category
 from qwen_cutout_keying import (
+    MAX_ACCEPTABLE_TINT,
+    MAX_KEY_ATTEMPTS,
+    KeyColour,
+    alternative_key_colour,
     background_clause,
     choose_key_colour,
     extract_cutout,
     flatten_on_key,
-    is_binary_cutout,
+    is_cutout,
+    key_tint,
+    solidify,
+    source_opacity,
 )
 from qwen_structural_processing import is_valid_image, load_source_image, upscale_structural_texture_if_needed
 from remove_connected_background import connected_background_mask
@@ -322,20 +329,39 @@ def render_keyed_cutout_frame(
     base_key: str,
     seed_key: str | None,
 ) -> Image.Image | None:
-    """Redraw a binary cutout on a flat key colour and take its contour from the drawing, not the source.
+    """Redraw a cutout on a flat key colour and take its contour from the drawing, not the source.
 
-    Returns None when keying did not produce a usable silhouette, so the caller can use the source-alpha path.
+    Partial transparency inside the cutout (glass panes) is not drawn by the model: the content is flattened as
+    solid, and the source opacity is applied to the keyed result afterwards. When the model tints the drawing with the key colour, the render is retried once on the key that is furthest
+    from what it drew; the cleaner attempt wins. Returns None when keying did not produce a usable silhouette,
+    so the caller can use the source-alpha path.
     """
-    key = choose_key_colour(frame)
-    prompt = f"{prompt_for(relative_path)} {background_clause(key)}"
-    rendered = render_frame(flatten_on_key(frame, key), prompt, base_key, seed_key)
     size = target_size(frame.size, resolution)
-    extracted = extract_cutout(rendered, frame, key.rgb, size)
-    if extracted is None:
+    solid_frame = solidify(frame)
+    key: KeyColour | None = choose_key_colour(solid_frame)
+    tried: tuple[str, ...] = ()
+    best: tuple[float, Image.Image, Image.Image] | None = None
+    for _ in range(MAX_KEY_ATTEMPTS):
+        if key is None:
+            break
+        tried += (key.name,)
+        rendered = render_frame(
+            flatten_on_key(solid_frame, key), f"{prompt_for(relative_path)} {background_clause(key)}", base_key, seed_key
+        )
+        extracted = extract_cutout(rendered, solid_frame, key.rgb, size)
+        if extracted is not None:
+            tint = key_tint(*extracted, key.rgb)
+            if best is None or tint < best[0]:
+                best = (tint, *extracted)
+            if tint <= MAX_ACCEPTABLE_TINT:
+                break
+        key = alternative_key_colour(solid_frame, rendered, tried)
+    if best is None:
         return None
-    rgb, alpha = extracted
+    _, rgb, alpha = best
     refined = refine_block_definition(rgb, frame, resolution, animated=False)
-    refined.putalpha(alpha)
+    opacity = Image.fromarray(np.rint(np.asarray(alpha, dtype=np.float32) * source_opacity(frame, size)).astype(np.uint8), mode="L")
+    refined.putalpha(opacity)
     return refined
 
 
@@ -350,7 +376,7 @@ def render_standard_texture_frames(
     generated_frames: list[Image.Image] = []
     for frame_index, frame in enumerate(frames):
         base_key = f"{relative_path.as_posix()}__frame_{frame_index:04d}"
-        if is_block_texture and is_binary_cutout(frame):
+        if is_block_texture and is_cutout(frame):
             keyed = render_keyed_cutout_frame(
                 frame, relative_path, resolution, render_frame, base_key, seed_key_for(relative_path, frame_index, frame_count)
             )

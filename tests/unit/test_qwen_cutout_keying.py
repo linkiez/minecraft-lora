@@ -13,8 +13,13 @@ from qwen_cutout_keying import (
     choose_key_colour,
     extract_cutout,
     flatten_on_key,
-    is_binary_cutout,
+    is_cutout,
+    solidify,
+    source_opacity,
     key_alpha,
+    key_tint,
+    rank_key_colours,
+    alternative_key_colour,
 )
 
 OBJECT_COLOUR = (200, 40, 40)
@@ -35,14 +40,35 @@ def rendered_on_key(key: tuple[int, int, int], size: int, box: tuple[int, int, i
     return image
 
 
-def test_binary_cutout_requires_transparent_and_opaque_pixels_without_partial_alpha() -> None:
-    assert is_binary_cutout(cutout_source())
-    assert not is_binary_cutout(Image.new("RGBA", (8, 8), (10, 20, 30, 255)))
-    assert not is_binary_cutout(Image.new("RGBA", (8, 8), (10, 20, 30, 0)))
-    assert not is_binary_cutout(Image.new("RGB", (8, 8), (10, 20, 30)))
+def test_cutout_needs_transparent_background_around_visible_content() -> None:
+    assert is_cutout(cutout_source())
+    assert not is_cutout(Image.new("RGBA", (8, 8), (10, 20, 30, 255)))
+    assert not is_cutout(Image.new("RGBA", (8, 8), (10, 20, 30, 0)))
+    assert not is_cutout(Image.new("RGB", (8, 8), (10, 20, 30)))
     translucent = cutout_source()
     translucent.putpixel((3, 3), (200, 40, 40, 120))
-    assert not is_binary_cutout(translucent)
+    assert is_cutout(translucent)  # partial alpha inside the content does not stop it from being a cutout
+    assert not is_cutout(Image.new("RGBA", (8, 8), (10, 20, 30, 120)))  # no fully transparent background
+
+
+def test_solidify_keeps_visible_pixels_opaque_and_background_transparent() -> None:
+    glass = cutout_source()
+    glass.putpixel((3, 3), (200, 40, 40, 80))
+
+    alpha = solidify(glass).getchannel("A")
+
+    assert alpha.getpixel((3, 3)) == 255 and alpha.getpixel((0, 0)) == 0
+
+
+def test_source_opacity_keeps_partial_alpha_and_extends_it_one_pixel_into_the_background() -> None:
+    glass = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    glass.paste(Image.new("RGBA", (4, 4), (90, 120, 200, 100)), (2, 2))
+
+    opacity = source_opacity(glass, (80, 80))
+
+    assert abs(opacity[40, 40] - 100 / 255) < 0.01  # inside the pane
+    assert abs(opacity[15, 15] - 100 / 255) < 0.2   # the pixel just outside the pane takes its opacity
+    assert opacity[1, 1] == 0.0                     # far background stays transparent
 
 
 def test_key_colour_avoids_colours_present_in_the_object() -> None:
@@ -180,3 +206,63 @@ def test_extract_cutout_does_not_pad_the_drawing_out_to_the_source_silhouette() 
 @pytest.mark.parametrize("name", sorted(KEY_COLOURS))
 def test_every_key_colour_is_fully_saturated(name: str) -> None:
     assert max(KEY_COLOURS[name]) == 255 and min(KEY_COLOURS[name]) == 0
+
+
+def test_glow_around_the_object_is_removed_but_a_white_object_is_kept() -> None:
+    key = KEY_COLOURS["cyan"]
+    size = 160
+    render = Image.new("RGB", (size, size), key)
+    pixels = np.asarray(render).copy()
+    yy, xx = np.indices((size, size))
+    radius = np.hypot(yy - 80, xx - 80)
+    # a pale halo that fades from white-ish cyan into the key, around a solid red disc
+    halo = np.clip(1.0 - (radius - 38) / 30.0, 0.0, 1.0)[..., None]
+    pixels = np.where(radius[..., None] < 68, (np.array(key) * (1 - 0.6 * halo) + 255 * 0.6 * halo), pixels)
+    pixels[radius < 38] = OBJECT_COLOUR
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.paste(Image.new("RGBA", (8, 8), (*OBJECT_COLOUR, 255)), (4, 4))
+
+    rgb, alpha = extract_cutout(Image.fromarray(pixels.astype(np.uint8)), frame, key, (size, size))
+    alpha_pixels = np.asarray(alpha)
+
+    assert alpha_pixels[80, 80] == 255
+    assert alpha_pixels[80, 80 + 52] < 20  # inside the halo ring but outside the object
+
+    white_frame = frame.copy()
+    white_render = Image.new("RGB", (size, size), key)
+    white_render.paste(Image.new("RGB", (70, 70), (255, 255, 255)), (45, 45))
+    _, white_alpha = extract_cutout(white_render, white_frame, key, (size, size))
+    assert np.asarray(white_alpha)[80, 80] == 255
+
+
+def test_measured_background_replaces_a_slightly_off_key() -> None:
+    key = KEY_COLOURS["magenta"]
+    off_key = (225, 30, 225)
+    render = Image.new("RGB", (80, 80), off_key)
+    render.paste(Image.new("RGB", (30, 30), OBJECT_COLOUR), (25, 25))
+    frame = cutout_source(size=8, object_box=(3, 3, 6, 6))
+
+    _, alpha = extract_cutout(render, frame, key, (80, 80))
+
+    assert np.asarray(alpha)[5, 5] == 0  # the drifted background is still fully removed
+
+
+def test_key_tint_flags_a_drawing_that_shares_the_hue_of_the_key() -> None:
+    cyan = KEY_COLOURS["cyan"]
+    alpha = Image.new("L", (10, 10), 255)
+
+    assert key_tint(Image.new("RGB", (10, 10), (20, 190, 180)), alpha, cyan) > 0.9
+    assert key_tint(Image.new("RGB", (10, 10), (200, 60, 40)), alpha, cyan) == 0.0
+    assert key_tint(Image.new("RGB", (10, 10), (20, 190, 180)), Image.new("L", (10, 10), 0), cyan) == 0.0
+
+
+def test_alternative_key_avoids_the_colours_the_model_drew() -> None:
+    source = cutout_source()  # red object: cyan ranks first
+    assert rank_key_colours(np.array([OBJECT_COLOUR], dtype=np.float32))[0].name == "cyan"
+    teal_drawing = Image.new("RGB", (64, 64), (0, 255, 255))
+    teal_drawing.paste(Image.new("RGB", (40, 40), (30, 170, 150)), (10, 10))
+
+    alternative = alternative_key_colour(source, teal_drawing, ("cyan",))
+
+    assert alternative is not None and alternative.name == "magenta"
+    assert alternative_key_colour(source, teal_drawing, ("cyan", "magenta", "green")) is None

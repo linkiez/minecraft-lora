@@ -377,9 +377,9 @@ def test_scrolling_animation_moves_the_anchor_drawing_with_the_source(tmp_path: 
     assert yellowness(third, (32, 40)) > 0 > yellowness(third, (32, 8))
 
 
-def test_translucent_block_takes_its_silhouette_from_the_source(tmp_path: Path) -> None:
+def test_fully_translucent_block_without_background_keeps_the_source_opacity(tmp_path: Path) -> None:
     source = tmp_path / "source.png"
-    sheet = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (8, 8), (60, 140, 50, 100))
     sheet.paste(Image.new("RGBA", (4, 8), (60, 140, 50, 250)), (4, 0))
     sheet.save(source)
     output_root = tmp_path / "pack"
@@ -395,9 +395,9 @@ def test_translucent_block_takes_its_silhouette_from_the_source(tmp_path: Path) 
 
     with Image.open(output) as generated:
         alpha = generated.getchannel("A")
-    assert alpha.getpixel((8, 32)) == 0
+    assert alpha.getpixel((8, 32)) == 100
     assert alpha.getpixel((56, 32)) == 250
-    assert alpha.getpixel((28, 32)) < 40 and alpha.getpixel((36, 32)) > 200
+    assert 100 < alpha.getpixel((32, 32)) < 250
 
 
 def test_animated_non_block_frames_share_one_seed() -> None:
@@ -405,26 +405,3 @@ def test_animated_non_block_frames_share_one_seed() -> None:
 
     assert seed_key_for(path, 0, 8) == seed_key_for(path, 5, 8)
     assert seed_key_for(path, 0, 1) != seed_key_for(Path("assets/mod/textures/item/clock.png"), 0, 1)
-
-
-def test_translucent_block_is_conditioned_on_material_colour_instead_of_black(tmp_path: Path) -> None:
-    source = tmp_path / "source.png"
-    sheet = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
-    sheet.paste(Image.new("RGBA", (4, 8), (60, 140, 50, 250)), (4, 0))
-    sheet.save(source)
-    output_root = tmp_path / "pack"
-    seen: list[Image.Image] = []
-
-    def render(frame: Image.Image, __: str, ___: str, ____: str) -> Image.Image:
-        seen.append(frame)
-        return Image.new("RGB", (64, 64), (70, 160, 60))
-
-    process_texture(
-        source, output_root / "assets/mod/textures/block/fern.png", output_root, tmp_path / "refs",
-        resolution=64, normal_strength=2.0, render_frame=render, overwrite=False,
-    )
-
-    assert seen[0].convert("RGBA").getpixel((0, 0)) == (60, 140, 50, 255)
-    assert seen[0].convert("RGBA").getpixel((6, 4)) == (60, 140, 50, 255)
-
-

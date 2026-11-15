@@ -199,7 +199,9 @@ sometimes does this on very small or abstract textures. Regenerate that texture 
 `--steps 12`, or retrain the category LoRA with more examples.
 
 **Cutout textures look wrong.** Cutouts that fill most of the tile, or where the model draws far less than the source
-silhouette, automatically fall back to the source outline. If a specific texture still fails, regenerate it with
+silhouette, automatically fall back to the source outline. A render whose drawing is tinted by the key colour is
+redone once on another key. Very sparse 16 px sources (a few scattered pixels) remain hard, because the model invents
+content the source does not have. If a specific texture still fails, regenerate it with
 `--overwrite`.
 
 **Compare against known-good textures.** To measure how close generated textures are to an expected pack, point

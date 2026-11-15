@@ -127,9 +127,14 @@ made the model copy objects from it.
 | `KEY_DISTANCE_LOW` / `KEY_DISTANCE_HIGH` | 70 / 140 | Colour distance from the key (0 to 441) below which a pixel is background and above which it is object |
 | `SILHOUETTE_GROW_PER_SOURCE_PIXEL` | 1.0 | How far, in source pixels, the drawing may extend beyond the source silhouette |
 | `MIN_KEYED_COVERAGE` | 0.35 | Minimum share of the silhouette the keyed drawing must cover; below it the texture falls back to the source outline |
+| `GLOW_MAX_WHITENING` / `GLOW_TOLERANCE` | 0.7 / 40 | The model often paints a pale halo around the object. A lightened key colour (up to 70 % of the way to white) that touches the background is removed as glow, so white objects survive |
+| `TINT_HUE_TOLERANCE` / `MAX_ACCEPTABLE_TINT` | 12 / 0.10 | Share of visible pixels sharing the key's hue above which the model is judged to have tinted the drawing (for example cyan leaves on a cyan background) |
+| `MAX_KEY_ATTEMPTS` | 2 | A tinted render is redone once on the key colour furthest from the colours the model actually drew; the cleaner attempt wins |
 
-Only sources whose alpha is strictly 0 or 255 use this path. Partially transparent sources, animated sources, and
-failed keying use the source alpha instead. Other quality constants (low-frequency colour anchoring, source-guide mix,
+The key colour is measured on the render, where the source silhouette is empty, because the model never reproduces it
+exactly. Any source with a fully transparent background uses this path. Partially transparent content, such as a glass
+pane, is drawn solid and gets its source opacity back after keying. Fully translucent sources without a transparent
+background, animated sources, and failed keying use the source alpha instead. Other quality constants (low-frequency colour anchoring, source-guide mix,
 animation motion strength) are at the top of `scripts/qwen_texture_processing.py`.
 
 ## ComfyUI workflow (`configs/qwen_gguf_lora_preflight.json`)

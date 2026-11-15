@@ -58,35 +58,58 @@ def test_cutout_block_is_rendered_on_a_key_colour_and_keyed_out_by_script(tmp_pa
     assert np.linalg.norm(visible - key, axis=1).min() > 100
 
 
-def test_translucent_block_keeps_the_source_alpha_path_without_a_key_background(tmp_path: Path) -> None:
+def test_glass_content_is_drawn_solid_on_the_key_and_gets_its_source_opacity_back(tmp_path: Path) -> None:
     write_cutout_source(tmp_path / "source.png", alpha_value=120)
-    seen: list[tuple[tuple[int, int, int], str]] = []
+    seen: list[tuple[tuple[int, int, int], tuple[int, int, int]]] = []
 
-    def render(frame: Image.Image, prompt: str, _: str, __: str) -> Image.Image:
-        seen.append((frame.convert("RGB").getpixel((0, 0)), prompt))
+    def render(frame: Image.Image, _: str, __: str, ___: str) -> Image.Image:
+        rgb = frame.convert("RGB")
+        seen.append((rgb.getpixel((0, 0)), rgb.getpixel((8, 8))))
+        return keyed_render(frame)
+
+    result = run_process(tmp_path, render)
+
+    assert seen[0][0] in KEY_COLOURS.values() and seen[0][1] == OBJECT_COLOUR  # flattened without blending the key in
+    assert abs(result.getpixel((32, 32))[3] - 120) <= 2
+    assert result.getpixel((2, 2))[3] == 0
+
+
+def test_failed_keying_tries_another_key_then_falls_back_to_the_source_alpha(tmp_path: Path) -> None:
+    write_cutout_source(tmp_path / "source.png")
+    seen: list[tuple[int, int, int]] = []
+    keys = set(KEY_COLOURS.values())
+
+    def render(frame: Image.Image, _: str, __: str, ___: str) -> Image.Image:
+        corner = frame.convert("RGB").getpixel((0, 0))
+        seen.append(corner)
+        if corner in keys:  # the model paints the whole tile in the key colour, so nothing can be keyed
+            return Image.new("RGB", (64, 64), corner)
         return Image.new("RGB", (64, 64), (20, 200, 60))
 
     result = run_process(tmp_path, render)
 
-    assert seen[0][0] == OBJECT_COLOUR
-    assert "flat solid" not in seen[0][1]
-    assert result.getpixel((32, 32))[3] == 120
+    assert len(seen) == 3 and len(set(seen[:2])) == 2 and seen[2] == OBJECT_COLOUR
+    assert result.getpixel((32, 32))[3] == 255 and result.getpixel((2, 2))[3] == 0
 
 
-def test_failed_keying_falls_back_to_the_source_alpha_with_a_second_render(tmp_path: Path) -> None:
+def test_render_tinted_by_the_key_is_retried_on_a_key_clear_of_the_drawing(tmp_path: Path) -> None:
     write_cutout_source(tmp_path / "source.png")
     seen: list[tuple[int, int, int]] = []
 
     def render(frame: Image.Image, _: str, __: str, ___: str) -> Image.Image:
-        seen.append(frame.convert("RGB").getpixel((0, 0)))
-        if len(seen) == 1:
-            return Image.new("RGB", (64, 64), frame.convert("RGB").getpixel((0, 0)))
-        return Image.new("RGB", (64, 64), (20, 200, 60))
+        background = frame.convert("RGB").getpixel((0, 0))
+        seen.append(background)
+        drawing = Image.new("RGB", (64, 64), background)
+        # The first attempt draws in a hue close to its own key; the retry draws in a clean colour.
+        colour = tuple(int(channel * 0.75) for channel in background) if len(seen) == 1 else (200, 120, 20)
+        drawing.paste(Image.new("RGB", (28, 44), colour), (18, 8))
+        return drawing
 
     result = run_process(tmp_path, render)
 
-    assert len(seen) == 2 and seen[1] == OBJECT_COLOUR
-    assert result.getpixel((32, 32))[3] == 255 and result.getpixel((2, 2))[3] == 0
+    assert len(seen) == 2 and seen[0] != seen[1]
+    visible = np.asarray(result)[np.asarray(result)[..., 3] > 200][:, :3]
+    assert (visible[:, 2] < 100).all()  # no magenta-tinted pixels: the clean second render was used
 
 
 def test_animated_cutout_block_keeps_the_per_frame_source_alpha_path(tmp_path: Path) -> None:

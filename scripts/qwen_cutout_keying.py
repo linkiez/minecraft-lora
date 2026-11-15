@@ -1,4 +1,4 @@
-"""Chroma-key background handling for cutout (binary alpha) block textures.
+"""Chroma-key background handling for cutout block textures (a transparent background around the object).
 
 The model ignores alpha, so a cutout is flattened on a single key colour, redrawn by the model on that flat
 background, and the background is then removed by script. The drawn contour therefore follows the drawing
@@ -33,6 +33,22 @@ SILHOUETTE_SMOOTHING_STEEPNESS = 4.0
 # An enclosed background-coloured region is a model blemish, not a window, when this much of it is source-opaque.
 ENCLOSED_SPECK_SOURCE_FRACTION = 0.5
 MIN_KEYED_COVERAGE = 0.35
+# The model never reproduces the key exactly, so it is measured on the render where the silhouette is empty.
+MEASURE_MIN_BACKGROUND_FRACTION = 0.02
+MEASURE_MAX_DEVIATION = 90.0
+MEASURE_MARGIN_PER_SOURCE_PIXEL = 2.0
+# The model likes to paint a pale glow around the object: a lightened key colour touching the background.
+# Only pixels up to this fraction of the way from the key to white count, so white objects survive.
+GLOW_MAX_WHITENING = 0.7
+GLOW_TOLERANCE = 40.0
+GLOW_SOFTNESS_PER_SOURCE_PIXEL = 0.1
+# A drawing tinted by the key (cyan leaves on a cyan background) loses those pixels to the keying. Pixels this
+# close in hue (OpenCV hue is 0-179) and this saturated count as tinted; the render is retried on another key.
+TINT_HUE_TOLERANCE = 12
+TINT_MIN_SATURATION = 90
+TINT_MIN_VALUE = 80
+MAX_ACCEPTABLE_TINT = 0.10
+MAX_KEY_ATTEMPTS = 2
 # Only pixels this solid keep their own colour; edge pixels borrow it from the nearest solid neighbour.
 SOLID_ALPHA_THRESHOLD = 0.98
 
@@ -49,29 +65,80 @@ class KeyColour:
         return "#{:02X}{:02X}{:02X}".format(*self.rgb)
 
 
-def is_binary_cutout(frame: Image.Image) -> bool:
-    """True for sources whose alpha is only 0 or 255 with both present; partial alpha must keep its own path."""
+def is_cutout(frame: Image.Image) -> bool:
+    """True for sources with a fully transparent background around visible content, whatever the content's alpha."""
     if "A" not in frame.getbands():
         return False
-    alpha = frame.convert("RGBA").getchannel("A")
-    lowest, highest = alpha.getextrema()
-    return lowest == 0 and highest == 255 and sum(alpha.histogram()[1:255]) == 0
+    lowest, highest = frame.convert("RGBA").getchannel("A").getextrema()
+    return lowest == 0 and highest > 0
 
 
-def choose_key_colour(frame: Image.Image) -> KeyColour:
-    """Pick the key colour that sits furthest from the opaque colours of the object."""
+def solidify(frame: Image.Image) -> Image.Image:
+    """Make every visible pixel fully opaque, so partial transparency is not mistaken for background."""
+    rgba = frame.convert("RGBA")
+    rgba.putalpha(rgba.getchannel("A").point(lambda value: 255 if value > 0 else 0))
+    return rgba
+
+
+def source_opacity(frame: Image.Image, size: tuple[int, int]) -> np.ndarray:
+    """Opacity (0..1) of the source's visible pixels at output size, extended one pixel into transparent neighbours."""
+    alpha = np.asarray(frame.convert("RGBA").getchannel("A"), dtype=np.float32) / 255.0
+    visible = (alpha > 0).astype(np.float32)
+    padded_alpha, padded_visible = np.pad(alpha, 1, mode="edge"), np.pad(visible, 1)
+    height, width = alpha.shape
+    window = [(dy, dx) for dy in range(3) for dx in range(3)]
+    neighbour_sum = sum(padded_alpha[dy:dy + height, dx:dx + width] * padded_visible[dy:dy + height, dx:dx + width] for dy, dx in window)
+    neighbour_count = sum(padded_visible[dy:dy + height, dx:dx + width] for dy, dx in window)
+    extended = np.where(visible > 0, alpha, neighbour_sum / np.maximum(neighbour_count, 1.0))
+    resized = Image.fromarray(extended, mode="F").resize(size, Image.Resampling.BILINEAR)
+    return np.clip(np.asarray(resized, dtype=np.float32), 0.0, 1.0)
+
+
+def _object_colours(frame: Image.Image) -> np.ndarray:
     pixels = np.asarray(frame.convert("RGBA"), dtype=np.float32)
-    object_colours = pixels[pixels[..., 3] > OPAQUE_ALPHA_THRESHOLD][:, :3]
-    names = list(KEY_COLOURS)
+    return pixels[pixels[..., 3] > OPAQUE_ALPHA_THRESHOLD][:, :3]
+
+
+def rank_key_colours(object_colours: np.ndarray, excluded: tuple[str, ...] = ()) -> list[KeyColour]:
+    """Key colours ordered from the one furthest from the given object colours to the closest."""
+    names = [name for name in KEY_COLOURS if name not in excluded]
     if len(object_colours) == 0:
-        return KeyColour(names[0], KEY_COLOURS[names[0]])
+        return [KeyColour(name, KEY_COLOURS[name]) for name in names]
 
     def clearance(name: str) -> float:
         distances = np.linalg.norm(object_colours - np.array(KEY_COLOURS[name], dtype=np.float32), axis=1)
         return float(np.percentile(distances, KEY_DISTANCE_PERCENTILE))
 
-    best = max(names, key=clearance)
-    return KeyColour(best, KEY_COLOURS[best])
+    return [KeyColour(name, KEY_COLOURS[name]) for name in sorted(names, key=clearance, reverse=True)]
+
+
+def choose_key_colour(frame: Image.Image) -> KeyColour:
+    """Pick the key colour that sits furthest from the opaque colours of the object."""
+    return rank_key_colours(_object_colours(frame))[0]
+
+
+def alternative_key_colour(frame: Image.Image, rendered: Image.Image, tried: tuple[str, ...]) -> KeyColour | None:
+    """Next key to try after a tinted render, judged against the source colours and what the model drew.
+
+    The model invents colours the source never had (green leaves on a red vine), so the colours it actually
+    drew decide which key stays clear of the drawing.
+    """
+    pixels = np.asarray(rendered.convert("RGB"), dtype=np.float32).reshape(-1, 3)[::16]
+    previous = np.array(KEY_COLOURS[tried[-1]], dtype=np.float32)
+    drawn = pixels[np.linalg.norm(pixels - previous, axis=1) > KEY_DISTANCE_LOW]
+    ranked = rank_key_colours(np.concatenate([_object_colours(frame), drawn]), excluded=tried)
+    return ranked[0] if ranked else None
+
+
+def key_tint(rgb: Image.Image, alpha: Image.Image, key: tuple[int, int, int]) -> float:
+    """Fraction of visible pixels that are saturated and share the key's hue, i.e. drawing the key has tinted."""
+    hsv = cv2.cvtColor(np.asarray(rgb.convert("RGB"), dtype=np.uint8), cv2.COLOR_RGB2HSV)
+    key_hue = int(cv2.cvtColor(np.array([[key]], dtype=np.uint8), cv2.COLOR_RGB2HSV)[0, 0, 0])
+    hue_gap = np.abs(hsv[..., 0].astype(np.int16) - key_hue)
+    hue_gap = np.minimum(hue_gap, 180 - hue_gap)
+    visible = np.asarray(alpha, dtype=np.uint8) > OPAQUE_ALPHA_THRESHOLD
+    tinted = visible & (hue_gap <= TINT_HUE_TOLERANCE) & (hsv[..., 1] >= TINT_MIN_SATURATION) & (hsv[..., 2] >= TINT_MIN_VALUE)
+    return float(tinted.sum()) / max(1, int(visible.sum()))
 
 
 def flatten_on_key(frame: Image.Image, key: KeyColour) -> Image.Image:
@@ -88,7 +155,7 @@ def background_clause(key: KeyColour) -> str:
     )
 
 
-def key_alpha(rendered: Image.Image, key: tuple[int, int, int]) -> np.ndarray:
+def key_alpha(rendered: Image.Image, key: tuple[float, ...]) -> np.ndarray:
     """Alpha in 0..1 from the colour distance to the key: 0 on the flat background, 1 on the drawn object."""
     pixels = np.asarray(rendered.convert("RGB"), dtype=np.float32)
     distance = np.linalg.norm(pixels - np.array(key, dtype=np.float32), axis=2)
@@ -123,6 +190,33 @@ def _fill_enclosed_specks(alpha: np.ndarray, source_mask: np.ndarray) -> np.ndar
     return np.where(fill[labels], 1.0, alpha)
 
 
+def measure_background(rendered: np.ndarray, empty: np.ndarray, nominal: tuple[int, int, int]) -> np.ndarray:
+    """Median colour of the render where the source silhouette is empty, or the nominal key when unreliable."""
+    nominal_colour = np.array(nominal, dtype=np.float32)
+    if float(empty.mean()) < MEASURE_MIN_BACKGROUND_FRACTION:
+        return nominal_colour
+    measured = np.median(rendered[empty], axis=0)
+    return measured if float(np.linalg.norm(measured - nominal_colour)) <= MEASURE_MAX_DEVIATION else nominal_colour
+
+
+def _border_connected(candidate: np.ndarray) -> np.ndarray:
+    """Pixels of the candidate mask that belong to a region touching the image border."""
+    labels_count, labels = cv2.connectedComponents(candidate.astype(np.uint8), connectivity=4)
+    border = np.unique(np.concatenate([labels[0, :], labels[-1, :], labels[:, 0], labels[:, -1]]))
+    border = border[border != 0]
+    return np.isin(labels, border) if labels_count > 1 else np.zeros_like(candidate)
+
+
+def glow_mask(rendered: np.ndarray, key: np.ndarray, pixel_scale: float) -> np.ndarray:
+    """Soft 0..1 mask of the pale halo that connects to the background; 1 means glow to be removed."""
+    towards_white = np.array([255.0, 255.0, 255.0], dtype=np.float32) - key
+    offset = rendered - key
+    whitening = np.clip(offset @ towards_white / max(float(towards_white @ towards_white), 1.0), 0.0, GLOW_MAX_WHITENING)
+    distance_to_ray = np.linalg.norm(offset - whitening[..., None] * towards_white, axis=2)
+    connected = _border_connected(distance_to_ray < GLOW_TOLERANCE)
+    return cv2.GaussianBlur(connected.astype(np.float32), (0, 0), max(0.5, pixel_scale * GLOW_SOFTNESS_PER_SOURCE_PIXEL))
+
+
 def extract_cutout(
     rendered: Image.Image,
     frame: Image.Image,
@@ -136,16 +230,23 @@ def extract_cutout(
     None when too little of the silhouette survived keying, so the caller can fall back to the source alpha.
     """
     resized = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
-    keyed_alpha = key_alpha(resized, key)
+    pixels = np.asarray(resized, dtype=np.float32)
     grown, source_mask = _silhouette_masks(frame, size)
-    alpha = np.minimum(_fill_enclosed_specks(keyed_alpha, source_mask), grown)
+    pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
+    margin = max(1, int(round(pixel_scale * MEASURE_MARGIN_PER_SOURCE_PIXEL))) * 2 + 1
+    far_from_object = cv2.dilate(source_mask.astype(np.uint8), np.ones((margin, margin), np.uint8)) == 0
+    measured = measure_background(pixels, far_from_object, key)
+
+    keyed_alpha = key_alpha(resized, tuple(measured))
+    halo = glow_mask(pixels, measured, pixel_scale)
+    alpha = np.minimum(_fill_enclosed_specks(keyed_alpha, source_mask), grown) * (1.0 - halo)
 
     silhouette_area = float(grown.sum())
-    if silhouette_area <= 0.0 or float((keyed_alpha * grown).sum()) / silhouette_area < MIN_KEYED_COVERAGE:
+    if silhouette_area <= 0.0 or float(alpha.sum()) / silhouette_area < MIN_KEYED_COVERAGE:
         return None
 
-    # Edge colours come from solid drawn pixels, so no key colour can reach a pixel that stays visible.
-    solid = np.where(keyed_alpha >= SOLID_ALPHA_THRESHOLD, 255, 0).astype(np.uint8)
+    # Edge colours come from solid drawn pixels, so no key or glow colour can reach a pixel that stays visible.
+    solid = np.where((keyed_alpha >= SOLID_ALPHA_THRESHOLD) & (halo < 0.5), 255, 0).astype(np.uint8)
     bleeding = np.dstack([np.asarray(resized, dtype=np.uint8), solid])
     rgb = rgb_with_transparency_bleed(Image.fromarray(bleeding, mode="RGBA"))
     return rgb, Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L")
