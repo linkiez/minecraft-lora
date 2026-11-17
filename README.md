@@ -21,7 +21,7 @@ supported.
   instead, because a model would break them.
 - **Handles the hard cases.** Cutout blocks (plants, pots, bars) are drawn on a flat key colour and keyed out by script,
   so edges follow the drawing. Animated blocks use one render for all frames so they do not flicker. Greyscale textures
-  that the game tints stay greyscale.
+  that the game tints stay greyscale. Near-identical variants of a block (sides, on/off states) share one drawing.
 - **Writes a complete pack.** Output follows the original paths, includes `pack.mcmeta`, copies animation metadata,
   and estimates `_n` (normal) and `_s` (specular) maps from each texture in the [LabPBR 1.3](https://shaderlabs.org/wiki/LabPBR_Material_Standard) layout, for shader packs.
 - **Is fast and resumable.** With the 4-step Lightning LoRA a texture takes about 18 seconds on an RTX 4090. Rerun the

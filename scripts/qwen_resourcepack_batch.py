@@ -12,6 +12,7 @@ from pathlib import Path
 
 from compare_expected_result import compare_expected_to_result
 from purebdcraft_creative import CREATIVE_TEXTURE_CATEGORIES, parse_category_loras
+from harmonise_variants import harmonise_pack
 from qwen_comfy_renderer import ComfyRenderer, LazyRenderer, resolve_upscale_model_name
 from qwen_texture_processing import process_texture, resolve_items
 from resourcepack_layout import copy_pack_icon, discover_textures, write_pack_metadata
@@ -243,6 +244,8 @@ def main() -> int:
                 )
         finally:
             executor.shutdown(wait=True, cancel_futures=True)
+        # Near-identical variants (side0..4, on/off) were rendered independently; make them share one drawing.
+        print(f"Variants harmonised: changed={harmonise_pack(output_root, discovered, reference_root, args.normal_strength)}", flush=True)
     print(f"Complete: generated={generated} skipped={skipped} failed={failed} output={output_root}", flush=True)
     return 1 if failed else 0
 
