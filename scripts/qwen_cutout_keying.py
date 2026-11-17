@@ -59,9 +59,15 @@ MAX_SILHOUETTE_MISMATCH = 0.2
 # Sources made of rectangular islands are UV sheets of a block model. They are never keyed: a key background
 # makes the model redraw the sheet as one object, and any shift breaks the mapping onto the model.
 UV_SHEET_RECTANGULARITY = 0.8
+# Sources this opaque are surfaces with small openings (leaves, grates). The model cannot place such openings where
+# the source has them, so they are not keyed either.
+DENSE_CUTOUT_COVERAGE = 0.6
+# Antialiased edge pixels mix the drawing with the key; the solid area is shrunk by this many source pixels before
+# edge colours are borrowed from it, so that mix never shows.
+SOLID_EROSION_PER_SOURCE_PIXEL = 0.05
 TINT_MIN_SATURATION = 90
 TINT_MIN_VALUE = 80
-MAX_ACCEPTABLE_TINT = 0.10
+MAX_ACCEPTABLE_TINT = 0.03
 MAX_KEY_ATTEMPTS = 2
 # Only pixels this solid keep their own colour; edge pixels borrow it from the nearest solid neighbour.
 SOLID_ALPHA_THRESHOLD = 0.98
@@ -287,6 +293,9 @@ def extract_cutout(
 
     # Edge colours come from solid drawn pixels, so no key or glow colour can reach a pixel that stays visible.
     solid = np.where((keyed_alpha >= SOLID_ALPHA_THRESHOLD) & (halo < 0.5), 255, 0).astype(np.uint8)
+    erosion = max(1, int(round(pixel_scale * SOLID_EROSION_PER_SOURCE_PIXEL))) * 2 + 1
+    eroded = cv2.erode(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (erosion, erosion)))
+    solid = eroded if eroded.any() else solid
     bleeding = np.dstack([np.asarray(resized, dtype=np.uint8), solid])
     rgb = rgb_with_transparency_bleed(Image.fromarray(bleeding, mode="RGBA"))
     return rgb, Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L")
@@ -310,6 +319,12 @@ def is_uv_sheet(frame: Image.Image) -> bool:
         return False
     boxes = stats[1:, cv2.CC_STAT_WIDTH].astype(np.int64) * stats[1:, cv2.CC_STAT_HEIGHT]
     return float(visible.sum()) / float(boxes.sum()) >= UV_SHEET_RECTANGULARITY
+
+
+def keeps_source_outline(frame: Image.Image) -> bool:
+    """True for cutouts that are never keyed and take the exact source outline: UV sheets and dense surfaces."""
+    visible = np.asarray(frame.convert("RGBA").getchannel("A")) > 0
+    return is_uv_sheet(frame) or float(visible.mean()) >= DENSE_CUTOUT_COVERAGE
 
 
 def leaves_source_layout(alpha: Image.Image | None, frame: Image.Image) -> bool:

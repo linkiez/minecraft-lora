@@ -31,7 +31,7 @@ from qwen_cutout_keying import (
     flatten_on_key,
     is_cutout,
     key_tint,
-    is_uv_sheet,
+    keeps_source_outline,
     leaves_source_layout,
     solidify,
     source_opacity,
@@ -379,7 +379,7 @@ def render_standard_texture_frames(
     generated_frames: list[Image.Image] = []
     for frame_index, frame in enumerate(frames):
         base_key = f"{relative_path.as_posix()}__frame_{frame_index:04d}"
-        if is_block_texture and is_cutout(frame) and not is_uv_sheet(frame):
+        if is_block_texture and is_cutout(frame) and not keeps_source_outline(frame):
             keyed = render_keyed_cutout_frame(
                 frame, relative_path, resolution, render_frame, base_key, seed_key_for(relative_path, frame_index, frame_count)
             )

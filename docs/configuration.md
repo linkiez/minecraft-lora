@@ -128,12 +128,14 @@ made the model copy objects from it.
 | `SILHOUETTE_GROW_PER_SOURCE_PIXEL` | 0.25 | How far, in source pixels, the drawing may extend beyond the source silhouette |
 | `MIN_KEYED_COVERAGE` | 0.35 | Minimum share of the silhouette the keyed drawing must cover; below it the texture falls back to the source outline |
 | `GLOW_MAX_WHITENING` / `GLOW_TOLERANCE` | 0.7 / 40 | The model often paints a pale halo around the object. A lightened key colour (up to 70 % of the way to white) that touches the background is removed as glow, so white objects survive |
-| `TINT_HUE_TOLERANCE` / `MAX_ACCEPTABLE_TINT` | 12 / 0.10 | Share of visible pixels sharing the key's hue above which the model is judged to have tinted the drawing (for example cyan leaves on a cyan background) |
+| `TINT_HUE_TOLERANCE` / `MAX_ACCEPTABLE_TINT` | 12 / 0.03 | Share of visible pixels sharing the key's hue above which the model is judged to have tinted the drawing (for example cyan leaves on a cyan background) |
 | `CONTOUR_SMOOTHING_PER_SOURCE_PIXEL` | 0.12 | The model copies the stair steps of the 16 px source into its outline. The alpha contour is blurred by this many source pixels and re-steepened, which rounds steps and thin spikes |
 | `TINT_SPECK_MAX_AREA_FRACTION` | 0.004 | Key-hued blobs smaller than this share of the image are hidden as background leftovers; larger ones count as a tinted drawing |
 | `MAX_KEY_ATTEMPTS` | 2 | A tinted render is redone once on the key colour furthest from the colours the model actually drew; the cleaner attempt wins |
 | `MAX_SILHOUETTE_MISMATCH` | 0.2 | Share of the source's visible pixels the drawing may leave empty. Above it the outer shape has changed, and the texture is redone with the exact source outline |
 | `UV_SHEET_RECTANGULARITY` | 0.8 | Sources whose visible pixels form rectangular islands are the unwrapped faces of a block model. They are never keyed and always keep the exact source outline, because a key background makes the model redraw the sheet as one object |
+| `DENSE_CUTOUT_COVERAGE` | 0.6 | Sources at least this opaque are surfaces with small openings (leaves, grates). The model cannot place the openings where the source has them, so they are never keyed and keep the exact source outline |
+| `SOLID_EROSION_PER_SOURCE_PIXEL` | 0.05 | How far the solid area is shrunk before edge colours are borrowed from it, so the antialiased mix of drawing and key never shows as a coloured fringe |
 
 The key colour is measured on the render, where the source silhouette is empty, because the model never reproduces it
 exactly. Any source with a fully transparent background uses this path. Partially transparent content, such as a glass

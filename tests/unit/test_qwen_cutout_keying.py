@@ -15,6 +15,7 @@ from qwen_cutout_keying import (
     flatten_on_key,
     is_cutout,
     is_uv_sheet,
+    keeps_source_outline,
     leaves_source_layout,
     silhouette_mismatch,
     solidify,
@@ -358,3 +359,30 @@ def test_paint_inside_a_hollow_outline_does_not_close_the_opening() -> None:
     assert alpha[106, 160] < 64  # 0.3 source pixels inside the outline
     assert alpha[114, 114] == 0  # the inner corner stays a corner
     assert alpha[160, 160] == 0
+
+
+def test_dense_surfaces_and_uv_sheets_keep_the_source_outline() -> None:
+    # Leaves: an opaque surface with a few scattered openings that the model cannot place where the source has them.
+    leaves = Image.new("RGBA", (16, 16), (*OBJECT_COLOUR, 255))
+    for x, y in [(1, 0), (4, 1), (3, 2), (8, 4), (9, 4), (8, 5), (1, 8), (12, 11), (13, 13), (0, 15)]:
+        leaves.putpixel((x, y), (0, 0, 0, 0))
+
+    assert keeps_source_outline(leaves)
+    assert keeps_source_outline(uv_sheet_source())
+    assert not keeps_source_outline(plant_source())
+
+
+def test_edge_colours_never_carry_the_mix_of_drawing_and_key() -> None:
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.paste((*OBJECT_COLOUR, 255), (4, 4, 12, 12))
+    key = KEY_COLOURS["cyan"]
+    mixed = tuple((a + b) // 2 for a, b in zip(OBJECT_COLOUR, key))
+    rendered = Image.new("RGB", (320, 320), key)
+    rendered.paste(mixed, (80, 80, 240, 240))  # antialiased rim, half drawing and half key
+    rendered.paste(OBJECT_COLOUR, (81, 81, 239, 239))
+
+    extracted = extract_cutout(rendered, frame, key, (320, 320))
+
+    assert extracted is not None
+    rim = np.asarray(extracted[0])[80, 160].astype(int)
+    assert np.abs(rim - np.array(OBJECT_COLOUR)).max() <= 8
