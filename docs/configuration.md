@@ -125,15 +125,15 @@ made the model copy objects from it.
 |---|---|---|
 | `KEY_COLOURS` | magenta, cyan, green | Candidates for the flat key colour. The one furthest from the object's colours is used |
 | `KEY_DISTANCE_LOW` / `KEY_DISTANCE_HIGH` | 70 / 140 | Colour distance from the key (0 to 441) below which a pixel is background and above which it is object |
-| `SILHOUETTE_GROW_PER_SOURCE_PIXEL` | 1.0 | How far, in source pixels, the drawing may extend beyond the source silhouette |
+| `SILHOUETTE_GROW_PER_SOURCE_PIXEL` | 0.5 | How far, in source pixels, the drawing may extend beyond the source silhouette |
 | `MIN_KEYED_COVERAGE` | 0.35 | Minimum share of the silhouette the keyed drawing must cover; below it the texture falls back to the source outline |
 | `GLOW_MAX_WHITENING` / `GLOW_TOLERANCE` | 0.7 / 40 | The model often paints a pale halo around the object. A lightened key colour (up to 70 % of the way to white) that touches the background is removed as glow, so white objects survive |
 | `TINT_HUE_TOLERANCE` / `MAX_ACCEPTABLE_TINT` | 12 / 0.10 | Share of visible pixels sharing the key's hue above which the model is judged to have tinted the drawing (for example cyan leaves on a cyan background) |
 | `CONTOUR_SMOOTHING_PER_SOURCE_PIXEL` | 0.12 | The model copies the stair steps of the 16 px source into its outline. The alpha contour is blurred by this many source pixels and re-steepened, which rounds steps and thin spikes |
 | `TINT_SPECK_MAX_AREA_FRACTION` | 0.004 | Key-hued blobs smaller than this share of the image are hidden as background leftovers; larger ones count as a tinted drawing |
 | `MAX_KEY_ATTEMPTS` | 2 | A tinted render is redone once on the key colour furthest from the colours the model actually drew; the cleaner attempt wins |
-| `MAX_SILHOUETTE_MISMATCH` | 0.3 | Share of the source's visible pixels the drawing may leave empty. Above it the model drew something else, and the texture is redone with the source outline |
-| `MAX_UV_SHEET_MISMATCH` | 0.2 | The same limit for sources made of rectangular islands (the unwrapped faces of a block model). These are upscaled structurally instead, because a redrawn layout no longer maps onto the model |
+| `MAX_SILHOUETTE_MISMATCH` | 0.2 | Share of the source's visible pixels the drawing may leave empty. Above it the outer shape has changed, and the texture is redone with the exact source outline |
+| `UV_SHEET_RECTANGULARITY` | 0.8 | Sources whose visible pixels form rectangular islands are the unwrapped faces of a block model. They are never keyed and always keep the exact source outline, because a key background makes the model redraw the sheet as one object |
 
 The key colour is measured on the render, where the source silhouette is empty, because the model never reproduces it
 exactly. Any source with a fully transparent background uses this path. Partially transparent content, such as a glass

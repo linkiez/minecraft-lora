@@ -15,7 +15,7 @@ from qwen_cutout_keying import (
     flatten_on_key,
     is_cutout,
     is_uv_sheet,
-    layout_fallback,
+    leaves_source_layout,
     silhouette_mismatch,
     solidify,
     source_opacity,
@@ -331,10 +331,10 @@ def test_mismatch_is_the_share_of_the_source_left_empty_by_the_drawing() -> None
     assert abs(silhouette_mismatch(only_first_island, frame) - 24 / 60) < 0.01
 
 
-def test_layout_fallback_is_structural_for_uv_sheets_and_source_alpha_for_other_cutouts() -> None:
-    sheet, plant = uv_sheet_source(), plant_source()
-    empty = Image.new("L", (160, 160), 0)
+def test_drawing_that_leaves_the_source_layout_is_rejected() -> None:
+    plant = plant_source()
+    exact = plant.getchannel("A").resize((160, 160), Image.Resampling.NEAREST)
 
-    assert layout_fallback(sheet.getchannel("A").resize((160, 160), Image.Resampling.NEAREST), sheet) is None
-    assert layout_fallback(empty, sheet) == "structural"
-    assert layout_fallback(empty, plant) == "source-alpha"
+    assert not leaves_source_layout(exact, plant)
+    assert leaves_source_layout(Image.new("L", (160, 160), 0), plant)
+    assert leaves_source_layout(None, plant)

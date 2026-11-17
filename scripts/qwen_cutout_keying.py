@@ -26,7 +26,7 @@ KEY_DISTANCE_PERCENTILE = 5
 KEY_DISTANCE_LOW = 70.0
 KEY_DISTANCE_HIGH = 140.0
 # How far, in source pixels, the drawing may extend beyond / must stay inside the source silhouette.
-SILHOUETTE_GROW_PER_SOURCE_PIXEL = 1.0
+SILHOUETTE_GROW_PER_SOURCE_PIXEL = 0.5
 # The hard source mask is a staircase at output size; blurring then re-steepening rounds it into a smooth contour.
 SILHOUETTE_SMOOTHING_PER_SOURCE_PIXEL = 1.0
 SILHOUETTE_SMOOTHING_STEEPNESS = 4.0
@@ -53,12 +53,11 @@ TINT_SPECK_MAX_AREA_FRACTION = 0.004
 TINT_SPECK_GROW_PER_SOURCE_PIXEL = 0.04
 TINT_HUE_TOLERANCE = 12
 # A source pixel counts as drawn when the keyed alpha covers this much of its cell; a cutout whose drawing leaves
-# more than MAX_SILHOUETTE_MISMATCH of the source empty no longer matches the layout the game maps onto the model.
+# more than MAX_SILHOUETTE_MISMATCH of the source empty has changed the outer shape and is redone with the source outline.
 MISMATCH_CELL_COVERAGE = 0.25
-MAX_SILHOUETTE_MISMATCH = 0.3
-# Sources made of rectangular islands are UV sheets of a block model; they tolerate less mismatch, and are
-# upscaled structurally instead of redrawn, because any shift breaks the mapping onto the model.
-MAX_UV_SHEET_MISMATCH = 0.2
+MAX_SILHOUETTE_MISMATCH = 0.2
+# Sources made of rectangular islands are UV sheets of a block model. They are never keyed: a key background
+# makes the model redraw the sheet as one object, and any shift breaks the mapping onto the model.
 UV_SHEET_RECTANGULARITY = 0.8
 TINT_MIN_SATURATION = 90
 TINT_MIN_VALUE = 80
@@ -313,12 +312,6 @@ def is_uv_sheet(frame: Image.Image) -> bool:
     return float(visible.sum()) / float(boxes.sum()) >= UV_SHEET_RECTANGULARITY
 
 
-def layout_fallback(alpha: Image.Image | None, frame: Image.Image) -> str | None:
-    """How to replace a keyed drawing that left the source layout: "structural", "source-alpha", or None to keep it.
-
-    ``alpha`` is None when keying produced nothing usable at all.
-    """
-    mismatch = 1.0 if alpha is None else silhouette_mismatch(alpha, frame)
-    if is_uv_sheet(frame):
-        return "structural" if mismatch > MAX_UV_SHEET_MISMATCH else None
-    return "source-alpha" if mismatch > MAX_SILHOUETTE_MISMATCH else None
+def leaves_source_layout(alpha: Image.Image | None, frame: Image.Image) -> bool:
+    """True when the keyed drawing occupies a clearly different area than the source (None: keying gave nothing)."""
+    return alpha is None or silhouette_mismatch(alpha, frame) > MAX_SILHOUETTE_MISMATCH

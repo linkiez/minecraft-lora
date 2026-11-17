@@ -31,16 +31,12 @@ from qwen_cutout_keying import (
     flatten_on_key,
     is_cutout,
     key_tint,
-    layout_fallback,
+    is_uv_sheet,
+    leaves_source_layout,
     solidify,
     source_opacity,
 )
-from qwen_structural_processing import (
-    is_valid_image,
-    load_source_image,
-    upscale_structural_texture_if_needed,
-    vectorize_structural_frame,
-)
+from qwen_structural_processing import is_valid_image, load_source_image, upscale_structural_texture_if_needed
 from remove_connected_background import connected_background_mask
 
 RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
@@ -363,10 +359,7 @@ def render_keyed_cutout_frame(
             if tint <= MAX_ACCEPTABLE_TINT:
                 break
         key = alternative_key_colour(solid_frame, rendered, tried)
-    fallback = layout_fallback(best[2] if best else None, solid_frame)
-    if fallback == "structural":
-        return vectorize_structural_frame(frame, resolution).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-    if fallback is not None or best is None:
+    if best is None or leaves_source_layout(best[2], solid_frame):
         return None
     _, rgb, alpha = best
     refined = refine_block_definition(rgb, frame, resolution, animated=False)
@@ -386,7 +379,7 @@ def render_standard_texture_frames(
     generated_frames: list[Image.Image] = []
     for frame_index, frame in enumerate(frames):
         base_key = f"{relative_path.as_posix()}__frame_{frame_index:04d}"
-        if is_block_texture and is_cutout(frame):
+        if is_block_texture and is_cutout(frame) and not is_uv_sheet(frame):
             keyed = render_keyed_cutout_frame(
                 frame, relative_path, resolution, render_frame, base_key, seed_key_for(relative_path, frame_index, frame_count)
             )
