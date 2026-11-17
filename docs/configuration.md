@@ -134,6 +134,8 @@ made the model copy objects from it.
 | `MAX_KEY_ATTEMPTS` | 2 | A tinted render is redone once on the key colour furthest from the colours the model actually drew; the cleaner attempt wins |
 | `MAX_SILHOUETTE_MISMATCH` | 0.2 | Share of the source's visible pixels the drawing may leave empty. Above it the outer shape has changed, and the texture is redone with the exact source outline |
 | `UV_SHEET_RECTANGULARITY` | 0.8 | Sources whose visible pixels form rectangular islands are the unwrapped faces of a block model. They are never keyed and always keep the exact source outline, because a key background makes the model redraw the sheet as one object |
+| `MAX_OVERFLOW` / `OVERFLOW_MARGIN_PER_SOURCE_PIXEL` | 0.25 / 1.0 | A keyed drawing whose area beyond the margin around the source silhouette exceeds this share of the silhouette is another object than the source and is rejected |
+| `MAX_LAYOUT_ATTEMPTS` | 2 | Seeds tried when the keyed drawing abandons the source layout, before the exact source outline is used |
 | `DENSE_CUTOUT_COVERAGE` | 0.6 | Sources at least this opaque are surfaces with small openings (leaves, grates). The model cannot place the openings where the source has them, so they are never keyed and keep the exact source outline |
 | `SOLID_EROSION_PER_SOURCE_PIXEL` | 0.05 | How far the solid area is shrunk before edge colours are borrowed from it, so the antialiased mix of drawing and key never shows as a coloured fringe |
 

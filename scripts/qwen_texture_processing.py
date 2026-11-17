@@ -23,9 +23,10 @@ from purebdcraft_creative import prompt_for, texture_category
 from qwen_cutout_keying import (
     MAX_ACCEPTABLE_TINT,
     MAX_KEY_ATTEMPTS,
+    MAX_LAYOUT_ATTEMPTS,
     KeyColour,
     alternative_key_colour,
-    background_clause,
+    cutout_prompt,
     choose_key_colour,
     extract_cutout,
     flatten_on_key,
@@ -334,38 +335,40 @@ def render_keyed_cutout_frame(
 ) -> Image.Image | None:
     """Redraw a cutout on a flat key colour and take its contour from the drawing, not the source.
 
-    Partial transparency inside the cutout (glass panes) is not drawn by the model: the content is flattened as
-    solid, and the source opacity is applied to the keyed result afterwards. When the model tints the drawing with the key colour, the render is retried once on the key that is furthest
-    from what it drew; the cleaner attempt wins. Returns None when keying did not produce a usable silhouette,
-    so the caller can use the source-alpha path.
+    Partial transparency (glass panes) is not drawn by the model: the content is flattened as solid and the
+    source opacity is applied afterwards. A drawing tinted by the key is retried on the key furthest from what was
+    drawn, and one that abandons the source layout is retried on another seed. Returns None when no attempt gave
+    a usable silhouette, so the caller can use the source-alpha path.
     """
     size = target_size(frame.size, resolution)
     solid_frame = solidify(frame)
-    key: KeyColour | None = choose_key_colour(solid_frame)
-    tried: tuple[str, ...] = ()
-    best: tuple[float, Image.Image, Image.Image] | None = None
-    for _ in range(MAX_KEY_ATTEMPTS):
-        if key is None:
-            break
-        tried += (key.name,)
-        rendered = render_frame(
-            flatten_on_key(solid_frame, key), f"{prompt_for(relative_path)} {background_clause(key)}", base_key, seed_key
-        )
-        extracted = extract_cutout(rendered, solid_frame, key.rgb, size)
-        if extracted is not None:
-            tint = key_tint(*extracted, key.rgb)
-            if best is None or tint < best[0]:
-                best = (tint, *extracted)
-            if tint <= MAX_ACCEPTABLE_TINT:
+    for attempt in range(MAX_LAYOUT_ATTEMPTS):
+        attempt_seed = seed_key if attempt == 0 else f"{seed_key or base_key}#layout{attempt}"
+        key: KeyColour | None = choose_key_colour(solid_frame)
+        tried: tuple[str, ...] = ()
+        best: tuple[float, Image.Image, Image.Image] | None = None
+        for _ in range(MAX_KEY_ATTEMPTS):
+            if key is None:
                 break
-        key = alternative_key_colour(solid_frame, rendered, tried)
-    if best is None or leaves_source_layout(best[2], solid_frame):
-        return None
-    _, rgb, alpha = best
-    refined = refine_block_definition(rgb, frame, resolution, animated=False)
-    opacity = Image.fromarray(np.rint(np.asarray(alpha, dtype=np.float32) * source_opacity(frame, size)).astype(np.uint8), mode="L")
-    refined.putalpha(opacity)
-    return refined
+            tried += (key.name,)
+            prompt = cutout_prompt(relative_path.stem.replace("_", " "), key)
+            rendered = render_frame(flatten_on_key(solid_frame, key), prompt, base_key, attempt_seed)
+            extracted = extract_cutout(rendered, solid_frame, key.rgb, size)
+            if extracted is not None:
+                tint = key_tint(*extracted, key.rgb)
+                if best is None or tint < best[0]:
+                    best = (tint, *extracted)
+                if tint <= MAX_ACCEPTABLE_TINT:
+                    break
+            key = alternative_key_colour(solid_frame, rendered, tried)
+        if best is None or leaves_source_layout(best[2], solid_frame):
+            continue
+        _, rgb, alpha = best
+        refined = refine_block_definition(rgb, frame, resolution, animated=False)
+        opacity = np.asarray(alpha, dtype=np.float32) * source_opacity(frame, size)
+        refined.putalpha(Image.fromarray(np.rint(opacity).astype(np.uint8), mode="L"))
+        return refined
+    return None
 
 
 def render_standard_texture_frames(

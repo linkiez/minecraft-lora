@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from qwen_cutout_keying import (
     KEY_COLOURS,
-    background_clause,
+    cutout_prompt,
+    KeyColour,
     choose_key_colour,
     extract_cutout,
     flatten_on_key,
@@ -95,12 +96,11 @@ def test_flatten_on_key_fills_transparency_with_the_key_colour_only() -> None:
     assert flat.getpixel((3, 3)) == OBJECT_COLOUR
 
 
-def test_background_clause_names_the_colour_and_forbids_it_in_the_object() -> None:
-    key = KEY_COLOURS["magenta"]
-    clause = background_clause(choose_key_colour(Image.new("RGBA", (2, 2), (0, 0, 0, 0))))
+def test_cutout_prompt_names_the_key_and_asks_to_keep_every_shape_in_place() -> None:
+    prompt = cutout_prompt("aster variant", KeyColour("cyan", KEY_COLOURS["cyan"]))
 
-    assert "#" in clause and "solid" in clause and "background" in clause
-    assert key in KEY_COLOURS.values()
+    assert "aster variant" in prompt and "cyan" in prompt and "#" in prompt
+    assert "same size" in prompt and "fill the entire frame" not in prompt
 
 
 def test_key_alpha_is_zero_on_the_key_one_on_the_object_and_partial_between() -> None:
@@ -151,7 +151,7 @@ def test_extract_cutout_discards_content_drawn_far_outside_the_source_silhouette
     key = KEY_COLOURS["cyan"]
     source = cutout_source(8, (0, 0, 3, 3))
     rendered = rendered_on_key(key, 64, (0, 0, 24, 24))
-    rendered.paste(Image.new("RGB", (16, 16), OBJECT_COLOUR), (44, 44))
+    rendered.paste(Image.new("RGB", (8, 8), OBJECT_COLOUR), (48, 48))  # small enough not to reject the drawing
 
     extracted = extract_cutout(rendered, source, key, (64, 64))
 
@@ -350,6 +350,7 @@ def test_paint_inside_a_hollow_outline_does_not_close_the_opening() -> None:
     key = KEY_COLOURS["cyan"]
     rendered = Image.new("RGB", (320, 320), key)
     rendered.paste(OBJECT_COLOUR, (80, 80, 240, 240))
+    rendered.paste(key, (126, 126, 194, 194))  # the glass thins out towards the middle
 
     extracted = extract_cutout(rendered, frame, key, (320, 320))
 
@@ -386,3 +387,13 @@ def test_edge_colours_never_carry_the_mix_of_drawing_and_key() -> None:
     assert extracted is not None
     rim = np.asarray(extracted[0])[80, 160].astype(int)
     assert np.abs(rim - np.array(OBJECT_COLOUR)).max() <= 8
+
+
+def test_drawing_that_spills_far_beyond_the_source_is_rejected() -> None:
+    # The model drew one large object over a sparse plant; clipping it to the silhouette would leave fragments.
+    plant = plant_source()
+    key = KEY_COLOURS["cyan"]
+    rendered = Image.new("RGB", (320, 320), key)
+    rendered.paste(OBJECT_COLOUR, (40, 40, 280, 280))
+
+    assert extract_cutout(rendered, plant, key, (320, 320)) is None

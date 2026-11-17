@@ -89,7 +89,8 @@ def test_failed_keying_tries_another_key_then_falls_back_to_the_source_alpha(tmp
 
     result = run_process(tmp_path, render)
 
-    assert len(seen) == 3 and len(set(seen[:2])) == 2 and seen[2] == OBJECT_COLOUR
+    # Two keys on each of the two seeds, then the non-key render of the source-alpha path.
+    assert len(seen) == 5 and len(set(seen[:2])) == 2 and seen[-1] == OBJECT_COLOUR
     assert result.getpixel((32, 32))[3] == 255 and result.getpixel((2, 2))[3] == 0
 
 
@@ -146,3 +147,22 @@ def test_uv_sheet_is_never_keyed_and_keeps_the_exact_source_outline(tmp_path: Pa
     assert len(prompts) == 1 and "flat solid" not in prompts[0]
     assert result.getpixel((16, 16))[3] == 255 and result.getpixel((48, 48))[3] == 255
     assert result.getpixel((48, 12))[3] == 0 and result.getpixel((12, 48))[3] == 0
+
+
+def test_drawing_that_abandons_the_layout_is_redrawn_on_another_seed(tmp_path: Path) -> None:
+    write_cutout_source(tmp_path / "source.png")
+    seeds: list[str] = []
+
+    def render(frame: Image.Image, _: str, __: str, seed: str) -> Image.Image:
+        seeds.append(seed)
+        if len(set(seeds)) == 1:  # first seed: one large object over the whole tile
+            background = frame.convert("RGB").getpixel((0, 0))
+            drawing = Image.new("RGB", (64, 64), background)
+            drawing.paste(Image.new("RGB", (60, 60), (20, 200, 60)), (2, 2))
+            return drawing
+        return keyed_render(frame)
+
+    result = run_process(tmp_path, render)
+
+    assert len(set(seeds)) == 2
+    assert result.getpixel((40, 40))[:3] != OBJECT_COLOUR and result.getpixel((2, 2))[3] == 0

@@ -33,6 +33,10 @@ SILHOUETTE_SMOOTHING_STEEPNESS = 4.0
 # An enclosed background-coloured region is a model blemish, not a window, when this much of it is source-opaque.
 ENCLOSED_SPECK_SOURCE_FRACTION = 0.5
 MIN_KEYED_COVERAGE = 0.35
+# A drawing whose area further than OVERFLOW_MARGIN source pixels from the silhouette exceeds this share of the
+# silhouette is another object than the source; clipping it would leave fragments, so it is rejected.
+MAX_OVERFLOW = 0.25
+OVERFLOW_MARGIN_PER_SOURCE_PIXEL = 1.0
 # The model never reproduces the key exactly, so it is measured on the render where the silhouette is empty.
 MEASURE_MIN_BACKGROUND_FRACTION = 0.02
 MEASURE_MAX_DEVIATION = 90.0
@@ -69,6 +73,8 @@ TINT_MIN_SATURATION = 90
 TINT_MIN_VALUE = 80
 MAX_ACCEPTABLE_TINT = 0.03
 MAX_KEY_ATTEMPTS = 2
+# A drawing that abandons the source layout is redrawn on another seed this many times before the source outline is used.
+MAX_LAYOUT_ATTEMPTS = 2
 # Only pixels this solid keep their own colour; edge pixels borrow it from the nearest solid neighbour.
 SOLID_ALPHA_THRESHOLD = 0.98
 
@@ -192,9 +198,17 @@ def flatten_on_key(frame: Image.Image, key: KeyColour) -> Image.Image:
     return Image.alpha_composite(background, frame.convert("RGBA")).convert("RGB")
 
 
-def background_clause(key: KeyColour) -> str:
-    """Prompt addition asking the model to keep the background one flat key colour."""
+def cutout_prompt(name: str, key: KeyColour) -> str:
+    """Prompt for a cutout redrawn on a key colour.
+
+    The block prompt asks for a surface that fills the frame, which makes the model enlarge a sparse cutout into
+    one big object; a cutout must instead keep every shape where the source has it.
+    """
     return (
+        f"Creatively restyle this Minecraft block cutout named {name} as a polished cartoon game texture. "
+        "Keep every shape exactly where the source has it, at the same size and with the same outline: do not "
+        "enlarge, move, merge, add or remove anything, and leave the empty areas empty. Do not add scenery, text, "
+        "pixel grids, borders or shadows. "
         f"The background is one flat solid {key.name} colour {key.hex}, with no shading, no gradient, no texture "
         "and no shadow; the object itself never uses that colour."
     )
@@ -272,7 +286,8 @@ def extract_cutout(
 
     The drawn contour decides the edges, the grown source silhouette discards anything invented outside it,
     and enclosed background-coloured specks inside the source silhouette are filled. Returns
-    None when too little of the silhouette survived keying, so the caller can fall back to the source alpha.
+    None when too little of the silhouette survived keying or the drawing spills far beyond it, so the caller can
+    fall back to the source alpha.
     """
     resized = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
     pixels = np.asarray(resized, dtype=np.float32)
@@ -289,6 +304,11 @@ def extract_cutout(
 
     silhouette_area = float(grown.sum())
     if silhouette_area <= 0.0 or float(alpha.sum()) / silhouette_area < MIN_KEYED_COVERAGE:
+        return None
+    reach = max(1, int(round(pixel_scale * OVERFLOW_MARGIN_PER_SOURCE_PIXEL))) * 2 + 1
+    near_source = cv2.dilate(source_mask.astype(np.uint8), np.ones((reach, reach), np.uint8)) > 0
+    spilled = (keyed_alpha * (1.0 - halo) > 0.5) & ~near_source
+    if float(spilled.sum()) / max(1.0, float(source_mask.sum())) > MAX_OVERFLOW:
         return None
 
     # Edge colours come from solid drawn pixels, so no key or glow colour can reach a pixel that stays visible.
