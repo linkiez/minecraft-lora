@@ -376,7 +376,7 @@ def test_edge_colours_never_carry_the_mix_of_drawing_and_key() -> None:
     frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     frame.paste((*OBJECT_COLOUR, 255), (4, 4, 12, 12))
     key = KEY_COLOURS["cyan"]
-    mixed = tuple((a + b) // 2 for a, b in zip(OBJECT_COLOUR, key))
+    mixed = tuple((a + b) // 2 for a, b in zip(OBJECT_COLOUR, key, strict=True))
     rendered = Image.new("RGB", (320, 320), key)
     rendered.paste(mixed, (80, 80, 240, 240))  # antialiased rim, half drawing and half key
     rendered.paste(OBJECT_COLOUR, (81, 81, 239, 239))
