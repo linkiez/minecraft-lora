@@ -76,6 +76,11 @@ def test_glass_content_is_drawn_solid_on_the_key_and_gets_its_source_opacity_bac
 
 def test_failed_keying_tries_another_key_then_falls_back_to_the_source_alpha(tmp_path: Path) -> None:
     write_cutout_source(tmp_path / "source.png")
+    with Image.open(tmp_path / "source.png") as rectangle:
+        organic = rectangle.convert("RGBA")
+    for x, y in ((x, y) for x in range(4, 8) for y in range(2, 8)):
+        organic.putpixel((x, y), (0, 0, 0, 0))  # not a rectangular island, so it is not treated as a UV sheet
+    organic.save(tmp_path / "source.png")
     seen: list[tuple[int, int, int]] = []
     keys = set(KEY_COLOURS.values())
 
@@ -127,3 +132,24 @@ def test_animated_cutout_block_keeps_the_per_frame_source_alpha_path(tmp_path: P
     run_process(tmp_path, render)
 
     assert len(seen) == 1 and "flat solid" not in seen[0]
+
+
+def test_uv_sheet_redrawn_as_another_shape_is_upscaled_structurally_instead(tmp_path: Path) -> None:
+    sheet = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    sheet.paste(Image.new("RGBA", (6, 6), (*OBJECT_COLOUR, 255)), (1, 1))
+    sheet.paste(Image.new("RGBA", (6, 6), (*OBJECT_COLOUR, 255)), (9, 9))
+    sheet.save(tmp_path / "source.png")
+    calls: list[int] = []
+
+    def render(frame: Image.Image, _: str, __: str, ___: str) -> Image.Image:
+        calls.append(1)
+        drawing = Image.new("RGB", (64, 64), frame.convert("RGB").getpixel((0, 15)))
+        drawing.paste(Image.new("RGB", (22, 22), (200, 120, 20)), (5, 5))  # only the first island is drawn
+        return drawing
+
+    result = run_process(tmp_path, render)
+
+    assert len(calls) <= 2  # at most the retry on a second key; no source-alpha render
+    assert result.getpixel((48, 48))[3] == 255 and result.getpixel((48, 12))[3] == 0  # the source layout survives
+    red, green, blue, _ = result.getpixel((48, 48))
+    assert abs(red - OBJECT_COLOUR[0]) < 40 and abs(green - OBJECT_COLOUR[1]) < 40 and abs(blue - OBJECT_COLOUR[2]) < 40

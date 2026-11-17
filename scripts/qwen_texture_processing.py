@@ -31,10 +31,16 @@ from qwen_cutout_keying import (
     flatten_on_key,
     is_cutout,
     key_tint,
+    layout_fallback,
     solidify,
     source_opacity,
 )
-from qwen_structural_processing import is_valid_image, load_source_image, upscale_structural_texture_if_needed
+from qwen_structural_processing import (
+    is_valid_image,
+    load_source_image,
+    upscale_structural_texture_if_needed,
+    vectorize_structural_frame,
+)
 from remove_connected_background import connected_background_mask
 
 RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
@@ -56,7 +62,7 @@ TEXTURE_VARIANT_SUFFIXES = {
     "lower", "triggered", "crafting", "glow", "overlay", "cracked",
 }
 TEXTURE_VARIANT_PATTERNS = (
-    re.compile(r"^(?:stage|age|heat|growth|layer)\d+$"),
+    re.compile(r"^(?:stage|age|heat|growth|layer|level|side|step|phase)\d*$"),
     re.compile(r"^\d+$"),
 )
 
@@ -65,7 +71,8 @@ def texture_family_name(relative_path: Path) -> str:
     stem = relative_path.stem
     parts = stem.split("_")
     if len(parts) < 2:
-        return stem
+        # A bare "stage5" names a variant of its directory; all of them share the name without the number.
+        return stem.rstrip("0123456789") or stem
     while len(parts) > 1 and (
         parts[-1] in TEXTURE_VARIANT_SUFFIXES
         or any(pattern.match(parts[-1]) for pattern in TEXTURE_VARIANT_PATTERNS)
@@ -356,7 +363,10 @@ def render_keyed_cutout_frame(
             if tint <= MAX_ACCEPTABLE_TINT:
                 break
         key = alternative_key_colour(solid_frame, rendered, tried)
-    if best is None:
+    fallback = layout_fallback(best[2] if best else None, solid_frame)
+    if fallback == "structural":
+        return vectorize_structural_frame(frame, resolution).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+    if fallback is not None or best is None:
         return None
     _, rgb, alpha = best
     refined = refine_block_definition(rgb, frame, resolution, animated=False)

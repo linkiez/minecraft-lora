@@ -14,6 +14,9 @@ from qwen_cutout_keying import (
     extract_cutout,
     flatten_on_key,
     is_cutout,
+    is_uv_sheet,
+    layout_fallback,
+    silhouette_mismatch,
     solidify,
     source_opacity,
     key_alpha,
@@ -296,3 +299,42 @@ def test_small_key_hued_specks_inside_the_drawing_are_hidden() -> None:
 
     assert np.asarray(alpha)[72, 72] == 0
     assert np.asarray(alpha)[50, 50] == 255
+
+
+def uv_sheet_source() -> Image.Image:
+    """Two rectangular islands, like the unwrapped faces of a block model."""
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.paste(Image.new("RGBA", (6, 6), (*OBJECT_COLOUR, 255)), (1, 1))
+    frame.paste(Image.new("RGBA", (6, 4), (*OBJECT_COLOUR, 255)), (9, 10))
+    return frame
+
+
+def plant_source() -> Image.Image:
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for x, y in [(8, y) for y in range(4, 16)] + [(7, 6), (6, 5), (9, 8), (10, 7), (11, 6), (7, 11), (6, 10)]:
+        frame.putpixel((x, y), (*OBJECT_COLOUR, 255))
+    return frame
+
+
+def test_uv_sheets_are_told_apart_from_organic_cutouts() -> None:
+    assert is_uv_sheet(uv_sheet_source())
+    assert not is_uv_sheet(plant_source())
+
+
+def test_mismatch_is_the_share_of_the_source_left_empty_by_the_drawing() -> None:
+    frame = uv_sheet_source()
+    full = frame.getchannel("A").resize((160, 160), Image.Resampling.NEAREST)
+    only_first_island = Image.new("L", (160, 160), 0)
+    only_first_island.paste(255, (10, 10, 70, 70))
+
+    assert silhouette_mismatch(full, frame) == 0.0
+    assert abs(silhouette_mismatch(only_first_island, frame) - 24 / 60) < 0.01
+
+
+def test_layout_fallback_is_structural_for_uv_sheets_and_source_alpha_for_other_cutouts() -> None:
+    sheet, plant = uv_sheet_source(), plant_source()
+    empty = Image.new("L", (160, 160), 0)
+
+    assert layout_fallback(sheet.getchannel("A").resize((160, 160), Image.Resampling.NEAREST), sheet) is None
+    assert layout_fallback(empty, sheet) == "structural"
+    assert layout_fallback(empty, plant) == "source-alpha"

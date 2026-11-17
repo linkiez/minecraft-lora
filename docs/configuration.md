@@ -132,12 +132,24 @@ made the model copy objects from it.
 | `CONTOUR_SMOOTHING_PER_SOURCE_PIXEL` | 0.12 | The model copies the stair steps of the 16 px source into its outline. The alpha contour is blurred by this many source pixels and re-steepened, which rounds steps and thin spikes |
 | `TINT_SPECK_MAX_AREA_FRACTION` | 0.004 | Key-hued blobs smaller than this share of the image are hidden as background leftovers; larger ones count as a tinted drawing |
 | `MAX_KEY_ATTEMPTS` | 2 | A tinted render is redone once on the key colour furthest from the colours the model actually drew; the cleaner attempt wins |
+| `MAX_SILHOUETTE_MISMATCH` | 0.3 | Share of the source's visible pixels the drawing may leave empty. Above it the model drew something else, and the texture is redone with the source outline |
+| `MAX_UV_SHEET_MISMATCH` | 0.2 | The same limit for sources made of rectangular islands (the unwrapped faces of a block model). These are upscaled structurally instead, because a redrawn layout no longer maps onto the model |
 
 The key colour is measured on the render, where the source silhouette is empty, because the model never reproduces it
 exactly. Any source with a fully transparent background uses this path. Partially transparent content, such as a glass
 pane, is drawn solid and gets its source opacity back after keying. Fully translucent sources without a transparent
 background, animated sources, and failed keying use the source alpha instead. Other quality constants (low-frequency colour anchoring, source-guide mix,
 animation motion strength) are at the top of `scripts/qwen_texture_processing.py`.
+
+**Variant consistency** (`scripts/harmonise_variants.py`): after the batch, textures of one directory that share a
+family name (`respawn_anchor_side0` to `side4`, `lamp_on` / `lamp_off`, `level_1` to `level_3`) and whose sources
+differ in at most 12 % of their visible pixels (`MAX_VARIANT_DIFFERENCE`) are rebuilt as the first member's drawing
+plus their own drawing where the sources differ. Variants that differ more, such as growth stages, only share the
+render seed. The pass can also be run on an existing pack:
+
+```bash
+python scripts/harmonise_variants.py --pack-root output/resourcepack_1024x_pbr
+```
 
 ## ComfyUI workflow (`configs/qwen_gguf_lora_preflight.json`)
 

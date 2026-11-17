@@ -52,6 +52,14 @@ CONTOUR_SMOOTHING_STEEPNESS = 5.0
 TINT_SPECK_MAX_AREA_FRACTION = 0.004
 TINT_SPECK_GROW_PER_SOURCE_PIXEL = 0.04
 TINT_HUE_TOLERANCE = 12
+# A source pixel counts as drawn when the keyed alpha covers this much of its cell; a cutout whose drawing leaves
+# more than MAX_SILHOUETTE_MISMATCH of the source empty no longer matches the layout the game maps onto the model.
+MISMATCH_CELL_COVERAGE = 0.25
+MAX_SILHOUETTE_MISMATCH = 0.3
+# Sources made of rectangular islands are UV sheets of a block model; they tolerate less mismatch, and are
+# upscaled structurally instead of redrawn, because any shift breaks the mapping onto the model.
+MAX_UV_SHEET_MISMATCH = 0.2
+UV_SHEET_RECTANGULARITY = 0.8
 TINT_MIN_SATURATION = 90
 TINT_MIN_VALUE = 80
 MAX_ACCEPTABLE_TINT = 0.10
@@ -283,3 +291,34 @@ def extract_cutout(
     bleeding = np.dstack([np.asarray(resized, dtype=np.uint8), solid])
     rgb = rgb_with_transparency_bleed(Image.fromarray(bleeding, mode="RGBA"))
     return rgb, Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L")
+
+
+def silhouette_mismatch(alpha: Image.Image, frame: Image.Image) -> float:
+    """Share of the source's visible pixels that the keyed drawing left empty, judged on the source grid.
+
+    A high value means the model drew something else than the source layout (a UV sheet redrawn as one object).
+    """
+    covered = np.asarray(alpha.resize(frame.size, Image.Resampling.BOX), dtype=np.float32) / 255.0 >= MISMATCH_CELL_COVERAGE
+    visible = np.asarray(frame.convert("RGBA").getchannel("A")) > 0
+    return float((visible & ~covered).sum()) / max(1, int(visible.sum()))
+
+
+def is_uv_sheet(frame: Image.Image) -> bool:
+    """True when the visible pixels form rectangular islands, as the unwrapped faces of a block model do."""
+    visible = (np.asarray(frame.convert("RGBA").getchannel("A")) > 0).astype(np.uint8)
+    labels_count, _, stats, _ = cv2.connectedComponentsWithStats(visible, connectivity=4)
+    if labels_count <= 1:
+        return False
+    boxes = stats[1:, cv2.CC_STAT_WIDTH].astype(np.int64) * stats[1:, cv2.CC_STAT_HEIGHT]
+    return float(visible.sum()) / float(boxes.sum()) >= UV_SHEET_RECTANGULARITY
+
+
+def layout_fallback(alpha: Image.Image | None, frame: Image.Image) -> str | None:
+    """How to replace a keyed drawing that left the source layout: "structural", "source-alpha", or None to keep it.
+
+    ``alpha`` is None when keying produced nothing usable at all.
+    """
+    mismatch = 1.0 if alpha is None else silhouette_mismatch(alpha, frame)
+    if is_uv_sheet(frame):
+        return "structural" if mismatch > MAX_UV_SHEET_MISMATCH else None
+    return "source-alpha" if mismatch > MAX_SILHOUETTE_MISMATCH else None

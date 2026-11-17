@@ -201,7 +201,12 @@ sometimes does this on very small or abstract textures. Regenerate that texture 
 **Cutout textures look wrong.** Cutouts that fill most of the tile, or where the model draws far less than the source
 silhouette, automatically fall back to the source outline. A render whose drawing is tinted by the key colour is
 redone once on another key. Very sparse 16 px sources (a few scattered pixels) remain hard, because the model invents
-content the source does not have. If a specific texture still fails, regenerate it with
+content the source does not have. A cutout whose drawing leaves the source layout (a model's UV sheet redrawn as
+one object) is replaced: UV sheets are upscaled structurally, other cutouts are redone with the source outline.
+
+**Variants of one block look different.** Near-identical variants (sides, on/off states, levels) are harmonised at
+the end of the batch so they share one drawing; see [Configuration](configuration.md). Growth stages differ too much
+for that and only share the render seed, so their style can still vary from stage to stage. If a specific texture still fails, regenerate it with
 `--overwrite`.
 
 **Compare against known-good textures.** To measure how close generated textures are to an expected pack, point
