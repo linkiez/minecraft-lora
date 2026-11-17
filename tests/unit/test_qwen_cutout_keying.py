@@ -338,3 +338,23 @@ def test_drawing_that_leaves_the_source_layout_is_rejected() -> None:
     assert not leaves_source_layout(exact, plant)
     assert leaves_source_layout(Image.new("L", (160, 160), 0), plant)
     assert leaves_source_layout(None, plant)
+
+
+def test_paint_inside_a_hollow_outline_does_not_close_the_opening() -> None:
+    # A jar drawn as a one-pixel outline: the model fills the inside with glass, the source keeps it open.
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for position in range(4, 12):
+        for x, y in ((position, 4), (position, 11), (4, position), (11, position)):
+            frame.putpixel((x, y), (*OBJECT_COLOUR, 255))
+    key = KEY_COLOURS["cyan"]
+    rendered = Image.new("RGB", (320, 320), key)
+    rendered.paste(OBJECT_COLOUR, (80, 80, 240, 240))
+
+    extracted = extract_cutout(rendered, frame, key, (320, 320))
+
+    assert extracted is not None
+    alpha = np.asarray(extracted[1])
+    assert alpha[90, 160] == 255  # the outline itself
+    assert alpha[106, 160] < 64  # 0.3 source pixels inside the outline
+    assert alpha[114, 114] == 0  # the inner corner stays a corner
+    assert alpha[160, 160] == 0

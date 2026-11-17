@@ -26,9 +26,9 @@ KEY_DISTANCE_PERCENTILE = 5
 KEY_DISTANCE_LOW = 70.0
 KEY_DISTANCE_HIGH = 140.0
 # How far, in source pixels, the drawing may extend beyond / must stay inside the source silhouette.
-SILHOUETTE_GROW_PER_SOURCE_PIXEL = 0.5
+SILHOUETTE_GROW_PER_SOURCE_PIXEL = 0.25
 # The hard source mask is a staircase at output size; blurring then re-steepening rounds it into a smooth contour.
-SILHOUETTE_SMOOTHING_PER_SOURCE_PIXEL = 1.0
+SILHOUETTE_SMOOTHING_PER_SOURCE_PIXEL = 0.5
 SILHOUETTE_SMOOTHING_STEEPNESS = 4.0
 # An enclosed background-coloured region is a model blemish, not a window, when this much of it is source-opaque.
 ENCLOSED_SPECK_SOURCE_FRACTION = 0.5

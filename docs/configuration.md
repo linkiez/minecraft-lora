@@ -125,7 +125,7 @@ made the model copy objects from it.
 |---|---|---|
 | `KEY_COLOURS` | magenta, cyan, green | Candidates for the flat key colour. The one furthest from the object's colours is used |
 | `KEY_DISTANCE_LOW` / `KEY_DISTANCE_HIGH` | 70 / 140 | Colour distance from the key (0 to 441) below which a pixel is background and above which it is object |
-| `SILHOUETTE_GROW_PER_SOURCE_PIXEL` | 0.5 | How far, in source pixels, the drawing may extend beyond the source silhouette |
+| `SILHOUETTE_GROW_PER_SOURCE_PIXEL` | 0.25 | How far, in source pixels, the drawing may extend beyond the source silhouette |
 | `MIN_KEYED_COVERAGE` | 0.35 | Minimum share of the silhouette the keyed drawing must cover; below it the texture falls back to the source outline |
 | `GLOW_MAX_WHITENING` / `GLOW_TOLERANCE` | 0.7 / 40 | The model often paints a pale halo around the object. A lightened key colour (up to 70 % of the way to white) that touches the background is removed as glow, so white objects survive |
 | `TINT_HUE_TOLERANCE` / `MAX_ACCEPTABLE_TINT` | 12 / 0.10 | Share of visible pixels sharing the key's hue above which the model is judged to have tinted the drawing (for example cyan leaves on a cyan background) |
