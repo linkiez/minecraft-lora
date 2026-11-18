@@ -1,0 +1,65 @@
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+from qwen_texture_processing import process_texture
+
+ITEM = Path("assets/mod/textures/item/gem.png")
+RED = (200, 40, 40, 255)
+
+
+def write_source(path: Path) -> None:
+    """Red L shape on transparency, 16 px."""
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.paste(RED, (4, 2, 12, 14))
+    frame.paste((0, 0, 0, 0), (4, 2, 8, 8))
+    frame.save(path)
+
+
+def run(tmp_path: Path, render) -> Image.Image:
+    write_source(tmp_path / "source.png")
+    output_root = tmp_path / "pack"
+    process_texture(
+        tmp_path / "source.png", output_root / ITEM, output_root, tmp_path / "refs",
+        resolution=64, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
+    )
+    return Image.open(output_root / ITEM).convert("RGBA")
+
+
+def drawing_like_source(size: int = 64, background_alpha: int = 8, inside_alpha: int = 254) -> Image.Image:
+    """What Qwen-Image-2.1 returns: the shape in green, a near-zero background, a not-quite-opaque interior."""
+    image = Image.new("RGBA", (size, size), (90, 90, 90, background_alpha))
+    unit = size // 16
+    image.paste((20, 200, 60, inside_alpha), (4 * unit, 2 * unit, 12 * unit, 14 * unit))
+    image.paste((90, 90, 90, background_alpha), (4 * unit, 2 * unit, 8 * unit, 8 * unit))
+    return image
+
+
+def test_native_alpha_drawing_is_kept_with_a_clean_background_and_solid_interior(tmp_path: Path) -> None:
+    calls: list[Image.Image] = []
+
+    def render(frame: Image.Image, _: str, __: str, ___: str | None) -> Image.Image:
+        calls.append(frame)
+        return drawing_like_source()
+
+    result = run(tmp_path, render)
+
+    assert calls[0].mode == "RGBA" and calls[0].getpixel((0, 0))[3] == 0  # the model receives the real alpha
+    assert result.getpixel((40, 40)) == (20, 200, 60, 255)
+    assert result.getpixel((2, 2))[3] == 0 and result.getpixel((20, 20))[3] == 0
+
+
+def test_native_alpha_drawing_that_leaves_the_layout_falls_back_to_the_source_outline(tmp_path: Path) -> None:
+    def render(frame: Image.Image, _: str, __: str, ___: str | None) -> Image.Image:
+        image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        image.paste((20, 200, 60, 255), (2, 2, 62, 62))  # one big object over the whole tile
+        return image
+
+    result = run(tmp_path, render)
+    alpha = np.asarray(result.getchannel("A"))
+
+    assert alpha[40, 40] == 255 and alpha[2, 2] == 0 and alpha[20, 20] == 0

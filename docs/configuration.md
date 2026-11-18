@@ -31,9 +31,8 @@ override these defaults.
 | `--reference-root`, `--expected-reference-root` | `texture` |
 | `--api-url` | `$COMFYUI_URL`, default `http://127.0.0.1:8189` |
 | `--resolution` | `1024` |
-| `--steps` | `4` |
-| `--speed-lora` | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` |
-| `--category-lora` | `block=minecraft-block-qwen-edit-2511-r16.safetensors`, `item=minecraft-item-qwen-edit-2511-r16.safetensors` |
+| `--model` | `qwen-image-2.1` |
+| `--steps` | `4` (the workflow loads the Lightning 4-step LoRA) |
 
 Environment variables: `PYTHON` (interpreter, default `python3`) and `COMFYUI_URL` (ComfyUI address).
 
@@ -48,7 +47,8 @@ Generates the pack. Run `python scripts/qwen_resourcepack_batch.py --help` for t
 | `--reference-root` | `texture` | Reference pack. Textures it contains are skipped, and its normal/specular maps are reused |
 | `--expected-reference-root` | `texture` | Pack used by `--compare-expected` |
 | `--style-reference-root` | `datasets` | Folder with the paired training datasets, used as style references for categories that use them |
-| `--workflow` | `configs/qwen_gguf_lora_preflight.json` | ComfyUI workflow template |
+| `--model` | `qwen-image-2.1` | `qwen-image-2.1` draws its own alpha (RGBA VAE). `qwen-image-edit-2511` is the earlier path: cutouts are drawn on a key colour and keyed out, and the LoRA, style-reference, speed-LoRA and upscale options below apply to it only |
+| `--workflow` | `configs/qwen_image_2_1_edit.json` (2.1) or `configs/qwen_gguf_lora_preflight.json` (2511) | ComfyUI workflow template |
 | `--comfy-root` | `tools/ComfyUI` | ComfyUI checkout (the batch uploads inputs and reads outputs there) |
 | `--api-url` | `http://127.0.0.1:8189` | ComfyUI address |
 | `--resolution` | `2048` | Longest side of each output texture, in pixels |
@@ -123,6 +123,16 @@ made the model copy objects from it.
 Item icons use no style reference either (it recoloured the icon with the reference's palette). The 16 px icon is first enlarged by `4xNomos8kDAT` (`--upscale-category item`): from the plain pixel grid the model copies square pixels and staircase outlines, even without the LoRA. Icons skip the block refinement (it mixed the blurred source into the drawing as blotches), and an icon whose keying fails takes the source alpha instead of the model's own backdrop. Every item with a
 transparent background is redrawn on a key colour with its own prompt and keyed out by script, exactly like the block
 cutouts described below; UV-sheet and dense-surface exceptions apply to blocks only.
+
+**Qwen-Image-2.1** (`scripts/qwen21_renderer.py`, `scripts/cutout_rendering.py`). The source goes to the model with its
+alpha, enlarged by `4xNomos8kDAT` inside the workflow, and the prompt is built per category from the texture path
+(the RGBA wording "This is an RGBA image with transparency ... the background is transparent" for transparent
+sources). For a cutout, the drawn alpha is cleaned (below 32 is background, above 224 is solid), limited to the grown
+source silhouette, and checked like a keyed cutout: a drawing that leaves the source layout or spills far beyond it is
+redrawn on another seed, then falls back to the exact source outline. Opaque textures, UV sheets and dense surfaces
+take the source alpha. Blocks still go through the block refinement and the greyscale guard.
+
+The rest of this section describes the `qwen-image-edit-2511` path.
 
 **Blocks with transparency** (`scripts/qwen_cutout_keying.py`):
 

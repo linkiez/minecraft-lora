@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from block_refinement import refine_block_definition
+from block_refinement import is_grayscale_source, refine_block_definition, upscaled_source_alpha
 from purebdcraft_creative import texture_category
 from qwen_cutout_keying import (
     MAX_ACCEPTABLE_TINT,
@@ -22,12 +22,21 @@ from qwen_cutout_keying import (
     flatten_on_key,
     key_tint,
     leaves_source_layout,
+    silhouette_masks,
     solidify,
     source_opacity,
+    spills_beyond_source,
 )
 from resourcepack_layout import target_size
+from texture_frames import rgb_with_transparency_bleed
 
 RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
+# Qwen-Image-2.1 leaves a faint alpha (1-15) over the background and 254 inside; below the floor is background,
+# above the ceiling is solid, and the range between keeps the antialiased edge.
+NATIVE_ALPHA_FLOOR = 32.0
+NATIVE_ALPHA_CEIL = 224.0
+# Pixels this solid in the drawing lend their colour to the semi-transparent edge.
+NATIVE_SOLID_ALPHA = 0.98
 
 
 def render_keyed_cutout_frame(
@@ -76,3 +85,53 @@ def render_keyed_cutout_frame(
         refined.putalpha(Image.fromarray(np.rint(opacity).astype(np.uint8), mode="L"))
         return refined
     return None
+
+
+def _clean_native_alpha(alpha: np.ndarray) -> np.ndarray:
+    return np.clip((alpha - NATIVE_ALPHA_FLOOR) / (NATIVE_ALPHA_CEIL - NATIVE_ALPHA_FLOOR), 0.0, 1.0)
+
+
+def _with_alpha(rendered: Image.Image, alpha: np.ndarray, frame: Image.Image) -> Image.Image:
+    """The drawing's colours bled out from its solid pixels, with ``alpha`` (0..1) as the transparency."""
+    solid = np.where(alpha >= NATIVE_SOLID_ALPHA, 255, 0).astype(np.uint8)
+    rgba = np.dstack([np.asarray(rendered.convert("RGB")), solid])
+    rgb = rgb_with_transparency_bleed(Image.fromarray(rgba, mode="RGBA")) if solid.any() else rendered.convert("RGB")
+    if is_grayscale_source(frame):  # tinted by the game at runtime; any added hue would corrupt the tint
+        rgb = rgb.convert("L").convert("RGB")
+    output = rgb.convert("RGBA")
+    output.putalpha(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"))
+    return output
+
+
+def render_native_alpha_cutout_frame(
+    frame: Image.Image,
+    resolution: int,
+    render_frame: RenderFrame,
+    base_key: str,
+    seed_key: str | None,
+) -> Image.Image:
+    """Render a cutout with a model that draws its own alpha (Qwen-Image-2.1) and keep the source's outer shape.
+
+    The drawing's alpha is cleaned, limited to the grown source silhouette, and rejected when the drawing spills far
+    beyond the source or leaves part of it empty; a rejected drawing is redrawn on another seed, and if every
+    attempt fails, the last drawing takes the exact source outline. Partial source opacity (glass) is re-applied.
+    """
+    size = target_size(frame.size, resolution)
+    solid_frame = solidify(frame)
+    grown, source_mask = silhouette_masks(solid_frame, size)
+    pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
+    rendered = frame
+    for attempt in range(MAX_LAYOUT_ATTEMPTS):
+        attempt_seed = seed_key if attempt == 0 else f"{seed_key or base_key}#layout{attempt}"
+        rendered = render_frame(frame.convert("RGBA"), "", base_key, attempt_seed).convert("RGBA")
+        rendered = rendered.resize(size, Image.Resampling.LANCZOS)
+        alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
+        if spills_beyond_source(alpha, source_mask, pixel_scale):
+            continue
+        alpha = np.minimum(alpha, grown)
+        if leaves_source_layout(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"), solid_frame):
+            continue
+        return _with_alpha(rendered, alpha * source_opacity(frame, size), frame)
+    outline = upscaled_source_alpha(frame, size)
+    fallback = np.asarray(outline, dtype=np.float32) / 255.0 if outline is not None else np.ones(size[::-1])
+    return _with_alpha(rendered.resize(size, Image.Resampling.LANCZOS), fallback, frame)

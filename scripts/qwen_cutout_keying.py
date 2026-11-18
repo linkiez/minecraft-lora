@@ -232,7 +232,7 @@ def key_alpha(rendered: Image.Image, key: tuple[float, ...]) -> np.ndarray:
     return np.clip((distance - KEY_DISTANCE_LOW) / (KEY_DISTANCE_HIGH - KEY_DISTANCE_LOW), 0.0, 1.0)
 
 
-def _silhouette_masks(frame: Image.Image, size: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
+def silhouette_masks(frame: Image.Image, size: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
     """Return the smooth grown silhouette (float) and the plain source mask (bool) at the output size."""
     source_alpha = frame.convert("RGBA").getchannel("A")
     mask = (np.asarray(source_alpha.resize(size, Image.Resampling.NEAREST)) > OPAQUE_ALPHA_THRESHOLD).astype(np.uint8)
@@ -302,7 +302,7 @@ def extract_cutout(
     """
     resized = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
     pixels = np.asarray(resized, dtype=np.float32)
-    grown, source_mask = _silhouette_masks(frame, size)
+    grown, source_mask = silhouette_masks(frame, size)
     pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
     margin = max(1, int(round(pixel_scale * MEASURE_MARGIN_PER_SOURCE_PIXEL))) * 2 + 1
     far_from_object = cv2.dilate(source_mask.astype(np.uint8), np.ones((margin, margin), np.uint8)) == 0
@@ -316,10 +316,7 @@ def extract_cutout(
     silhouette_area = float(grown.sum())
     if silhouette_area <= 0.0 or float(alpha.sum()) / silhouette_area < MIN_KEYED_COVERAGE:
         return None
-    reach = max(1, int(round(pixel_scale * OVERFLOW_MARGIN_PER_SOURCE_PIXEL))) * 2 + 1
-    near_source = cv2.dilate(source_mask.astype(np.uint8), np.ones((reach, reach), np.uint8)) > 0
-    spilled = (keyed_alpha * (1.0 - halo) > 0.5) & ~near_source
-    if float(spilled.sum()) / max(1.0, float(source_mask.sum())) > MAX_OVERFLOW:
+    if spills_beyond_source(keyed_alpha * (1.0 - halo), source_mask, pixel_scale):
         return None
 
     # Edge colours come from solid drawn pixels, so no key or glow colour can reach a pixel that stays visible.
@@ -330,6 +327,14 @@ def extract_cutout(
     bleeding = np.dstack([np.asarray(resized, dtype=np.uint8), solid])
     rgb = rgb_with_transparency_bleed(Image.fromarray(bleeding, mode="RGBA"))
     return rgb, Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L")
+
+
+def spills_beyond_source(alpha: np.ndarray, source_mask: np.ndarray, pixel_scale: float) -> bool:
+    """True when the drawing covers much more than the source: another object, which clipping would fragment."""
+    reach = max(1, int(round(pixel_scale * OVERFLOW_MARGIN_PER_SOURCE_PIXEL))) * 2 + 1
+    near_source = cv2.dilate(source_mask.astype(np.uint8), np.ones((reach, reach), np.uint8)) > 0
+    spilled = (alpha > 0.5) & ~near_source
+    return float(spilled.sum()) / max(1.0, float(source_mask.sum())) > MAX_OVERFLOW
 
 
 def silhouette_mismatch(alpha: Image.Image, frame: Image.Image) -> float:

@@ -23,6 +23,13 @@ ComfyUI is used as a separate, unmodified program over HTTP. It is not linked in
 | `qwen_image_edit_2511_bf16.safetensors` (training only) | https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI | Apache-2.0 |
 | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning | Apache-2.0 |
 
+| `qwen_image_2.1_*.safetensors`, `qwen3vl_8b_*.safetensors` | https://huggingface.co/Comfy-Org/Qwen-Image-2.1 (repackaging of Qwen/Qwen-Image-2.1) | Qwen Research License: research and evaluation only; commercial use needs a separate license from Qwen |
+| `qwen_image_2.1_lightning_4step.safetensors` | https://huggingface.co/lightx2v/Qwen-Image-2.1-Lightning | see the model card |
+| `texture_fix_vae_for_qwen_image_2.1_bf16.safetensors` | https://huggingface.co/madebyollin/texture-fix-vae-for-qwen-image-2.1 | see the model card |
+
+Because of the Qwen Research License, a pack generated with Qwen-Image-2.1 is for research and personal evaluation;
+check the license before any commercial use.
+
 LoRAs that you train with this project are derived from your own training data, so their license depends on that data
 (see below).
 

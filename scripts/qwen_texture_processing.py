@@ -8,7 +8,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops
 
 from resourcepack_layout import copy_texture_metadata, target_size
 from texture_frames import (
@@ -27,13 +27,16 @@ from qwen_cutout_keying import (
 )
 from qwen_structural_processing import is_valid_image, load_source_image, upscale_structural_texture_if_needed
 from remove_connected_background import connected_background_mask
-from block_refinement import cleanup_transparent_rgb, refine_block_definition, source_block_reference_frame
-from cutout_rendering import render_keyed_cutout_frame
+from block_refinement import (
+    cleanup_transparent_rgb,
+    refine_block_definition,
+    source_block_reference_frame,
+    upscaled_source_alpha,
+)
+from cutout_rendering import render_keyed_cutout_frame, render_native_alpha_cutout_frame
 
 RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
 ANIMATION_MOTION_STRENGTH = 1.0
-CUTOUT_EDGE_BLUR_PER_PIXEL = 0.3
-CUTOUT_EDGE_STEEPNESS = 12.0
 MAX_SCROLL_DETECTION_SIZE = 64
 SCROLL_MATCH_TOLERANCE = 1.0
 TEXTURE_VARIANT_SUFFIXES = {
@@ -143,19 +146,6 @@ def animate_block_frame_from_anchor(
     return Image.fromarray(animated.astype(np.uint8), mode="RGB")
 
 
-def upscaled_source_alpha(frame: Image.Image, size: tuple[int, int]) -> Image.Image | None:
-    """Upscale the source alpha; cutout (binary) masks get smooth antialiased edges instead of pixel stairs."""
-    if "A" not in frame.getbands():
-        return None
-    alpha = frame.getchannel("A")
-    upscaled = alpha.resize(size, Image.Resampling.BICUBIC)
-    if sum(alpha.histogram()[1:255]) > 0:
-        return upscaled
-    pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
-    smoothed = upscaled.filter(ImageFilter.GaussianBlur(radius=max(0.5, pixel_scale * CUTOUT_EDGE_BLUR_PER_PIXEL)))
-    return smoothed.point(lambda value: max(0, min(255, int((value - 128) * CUTOUT_EDGE_STEEPNESS + 128))))
-
-
 def detect_cyclic_scroll(base_frame: Image.Image, current_frame: Image.Image) -> tuple[int, int] | None:
     """Return the (dx, dy) wrap-around shift that turns ``base_frame`` into ``current_frame``, if there is one."""
     if base_frame.size != current_frame.size or max(base_frame.size) > MAX_SCROLL_DETECTION_SIZE:
@@ -235,13 +225,20 @@ def render_standard_texture_frames(
     render_frame: RenderFrame,
     frame_count: int,
     is_block_texture: bool,
+    native_alpha: bool = False,
 ) -> list[Image.Image]:
     generated_frames: list[Image.Image] = []
     for frame_index, frame in enumerate(frames):
         base_key = f"{relative_path.as_posix()}__frame_{frame_index:04d}"
-        # Items are always isolated icons; blocks are keyed unless they must keep the exact source outline.
         is_item = texture_category(relative_path) == "item"
-        if is_cutout(frame) and (is_item or (is_block_texture and not keeps_source_outline(frame))):
+        # UV sheets and dense surfaces keep the exact source outline whatever the model.
+        own_outline = is_cutout(frame) and not (is_block_texture and keeps_source_outline(frame))
+        if native_alpha and own_outline:
+            seed_key = seed_key_for(relative_path, frame_index, frame_count)
+            generated_frames.append(render_native_alpha_cutout_frame(frame, resolution, render_frame, base_key, seed_key))
+            continue
+        # Without native alpha, items are always keyed icons and blocks are keyed unless they keep the outline.
+        if not native_alpha and own_outline and (is_item or is_block_texture):
             keyed = render_keyed_cutout_frame(
                 frame, relative_path, resolution, render_frame, base_key, seed_key_for(relative_path, frame_index, frame_count)
             )
@@ -313,6 +310,7 @@ def process_texture(
     normal_strength: float,
     render_frame: RenderFrame,
     overwrite: bool,
+    native_alpha: bool = False,
 ) -> bool:
     relative_path = output_path.relative_to(output_root)
     structural_result = upscale_structural_texture_if_needed(
@@ -346,6 +344,7 @@ def process_texture(
             render_frame,
             frame_count,
             texture_category(relative_path) == "block",
+            native_alpha,
         )
     output = assemble_animation_frames(generated_frames, columns, rows)
     output_path.parent.mkdir(parents=True, exist_ok=True)

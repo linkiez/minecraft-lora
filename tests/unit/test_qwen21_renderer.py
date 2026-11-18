@@ -1,0 +1,59 @@
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+from qwen21_renderer import Qwen21Renderer, build_qwen21_workflow, qwen21_prompt
+
+TEMPLATE = json.loads((Path(__file__).resolve().parents[2] / "configs/qwen_image_2_1_edit.json").read_text())
+
+
+def test_prompt_asks_for_transparency_only_when_the_source_has_it() -> None:
+    icon = qwen21_prompt(Path("assets/mod/textures/item/ruby_sword.png"), transparent=True)
+    block = qwen21_prompt(Path("assets/mod/textures/block/oak_planks.png"), transparent=False)
+
+    assert "RGBA" in icon and "ruby sword" in icon and "icon" in icon
+    assert "RGBA" not in block and "oak planks" in block and "seamless" in block
+    assert "pixel art" in icon and "pixel art" in block
+
+
+def test_workflow_receives_image_prompt_seed_steps_and_output_prefix() -> None:
+    workflow = build_qwen21_workflow(TEMPLATE, "batch/a.png", "restyle", "batch/out_a", seed=7, steps=4)
+
+    nodes = workflow["prompt"]
+    assert nodes["6"]["inputs"]["image"] == "batch/a.png"
+    assert nodes["8"]["inputs"]["prompt"] == "restyle"
+    assert nodes["9"]["inputs"]["seed"] == 7 and nodes["9"]["inputs"]["steps"] == 4
+    assert nodes["11"]["inputs"]["filename_prefix"] == "batch/out_a"
+    assert TEMPLATE["prompt"]["6"]["inputs"]["image"] != "batch/a.png"  # template untouched
+
+
+def test_renderer_sends_rgba_and_builds_its_prompt_from_the_texture_path(tmp_path: Path) -> None:
+    renderer = Qwen21Renderer("http://example.test", tmp_path, TEMPLATE, steps=4)
+    sent: list[dict] = []
+    output = tmp_path / "output" / "result.png"
+    output.parent.mkdir(parents=True)
+
+    def request_json(path: str, payload: dict | None = None) -> dict:
+        sent.append(payload or {})
+        staged = tmp_path / "input" / payload["prompt"]["6"]["inputs"]["image"]
+        assert Image.open(staged).mode == "RGBA"
+        return {"prompt_id": "p"}
+
+    def wait_for_history(_: str) -> dict:
+        Image.new("RGBA", (32, 32), (10, 20, 30, 0)).save(output)
+        return {"outputs": {"11": {"images": [{"filename": "result.png"}]}}}
+
+    renderer.client.request_json = request_json
+    renderer.client.wait_for_history = wait_for_history
+    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    frame.putpixel((8, 8), (200, 0, 0, 255))
+
+    result = renderer(frame, "ignored", "assets/mod/textures/item/gem.png__frame_0000", None)
+
+    assert result.mode == "RGBA"
+    assert "gem" in sent[0]["prompt"]["8"]["inputs"]["prompt"] and "RGBA" in sent[0]["prompt"]["8"]["inputs"]["prompt"]
+    assert not output.exists()

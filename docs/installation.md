@@ -65,6 +65,12 @@ scripts/setup_models.sh
 | `qwen_image_vae.safetensors` | `tools/ComfyUI/models/vae/` | 0.25 GB | `Comfy-Org/Qwen-Image_ComfyUI` |
 | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | `tools/ComfyUI/models/loras/` | 0.85 GB | `lightx2v/Qwen-Image-Edit-2511-Lightning` |
 
+**Qwen-Image-2.1 (default model).** `scripts/setup_qwen_image_2_1.sh` downloads it from `Comfy-Org/Qwen-Image-2.1`
+(bf16 diffusion model 14.2 GB, `qwen3vl_8b_bf16` text encoder 17.5 GB, VAE), the Lightning 4-step LoRA
+(`lightx2v/Qwen-Image-2.1-Lightning`), the Turbo LoRA and the texture-fix VAE, and links them into ComfyUI's model
+folders. It needs a ComfyUI recent enough to have the `TextEncodeQwenImage21` node (0.45 or later). The 16 px input is
+enlarged inside the workflow by `4xNomos8kDAT.pth`, which must be in `models/upscale_models/`.
+
 Useful options: `--comfy-root DIR` installs into another ComfyUI checkout, and `--no-lightning` skips the speed LoRA
 (you then run the slower 12-step path; see the [configuration guide](configuration.md)).
 

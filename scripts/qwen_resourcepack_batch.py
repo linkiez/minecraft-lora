@@ -14,6 +14,7 @@ from compare_expected_result import compare_expected_to_result
 from purebdcraft_creative import CREATIVE_TEXTURE_CATEGORIES, parse_category_loras
 from harmonise_variants import harmonise_pack
 from qwen_comfy_renderer import ComfyRenderer, LazyRenderer, resolve_upscale_model_name
+from qwen21_renderer import Qwen21Renderer
 from qwen_texture_processing import process_texture, resolve_items
 from resourcepack_layout import copy_pack_icon, discover_textures, write_pack_metadata
 
@@ -33,7 +34,17 @@ def parse_args() -> argparse.Namespace:
         default=Path("datasets"),
         help="Root containing paired PureBDCraft target datasets used as Qwen image2 style references.",
     )
-    parser.add_argument("--workflow", type=Path, default=Path("configs/qwen_gguf_lora_preflight.json"))
+    parser.add_argument(
+        "--model",
+        choices=("qwen-image-2.1", "qwen-image-edit-2511"),
+        default="qwen-image-2.1",
+        help="qwen-image-2.1 draws its own alpha (RGBA VAE); qwen-image-edit-2511 cuts transparency out with a key colour.",
+    )
+    parser.add_argument(
+        "--workflow",
+        type=Path,
+        help="ComfyUI API workflow (default: configs/qwen_image_2_1_edit.json or configs/qwen_gguf_lora_preflight.json).",
+    )
     parser.add_argument("--comfy-root", type=Path, default=Path("tools/ComfyUI"))
     parser.add_argument("--api-url", default="http://127.0.0.1:8189")
     parser.add_argument("--resolution", type=int, default=DEFAULT_GENERATION_RESOLUTION)
@@ -178,7 +189,9 @@ def main() -> int:
     expected_reference_root = args.expected_reference_root.resolve()
     style_reference_root = args.style_reference_root.resolve()
     comfy_root = args.comfy_root.resolve()
-    template = json.loads(args.workflow.read_text(encoding="utf-8"))
+    native_alpha = args.model == "qwen-image-2.1"
+    default_workflow = "configs/qwen_image_2_1_edit.json" if native_alpha else "configs/qwen_gguf_lora_preflight.json"
+    template = json.loads((args.workflow or Path(default_workflow)).read_text(encoding="utf-8"))
     category_loras = parse_category_loras(args.category_lora)
     upscale_model_name = resolve_upscale_model_name(comfy_root, args.upscale_model)
     print(
@@ -186,20 +199,23 @@ def main() -> int:
         f"{f' + {upscale_model_name}' if upscale_model_name is not None else ''}",
         flush=True,
     )
-    renderer = LazyRenderer(
-        ComfyRenderer(
-            args.api_url,
-            comfy_root,
-            template,
-            args.steps,
-            args.lora_strength,
-            category_loras,
-            upscale_model_name,
-            style_reference_root,
-            args.speed_lora or None,
-            frozenset(args.upscale_category) if args.upscale_category else None,
+    if native_alpha:
+        renderer = LazyRenderer(Qwen21Renderer(args.api_url, comfy_root, template, args.steps))
+    else:
+        renderer = LazyRenderer(
+            ComfyRenderer(
+                args.api_url,
+                comfy_root,
+                template,
+                args.steps,
+                args.lora_strength,
+                category_loras,
+                upscale_model_name,
+                style_reference_root,
+                args.speed_lora or None,
+                frozenset(args.upscale_category) if args.upscale_category else None,
+            )
         )
-    )
     discovered = discover_textures(source_root)
     items = resolve_items(discovered, args.texture, args.only_qwen, args.only_category, reference_root)
     if args.max_textures > 0:
@@ -220,6 +236,7 @@ def main() -> int:
                 args.normal_strength,
                 renderer,
                 args.overwrite,
+                native_alpha,
             )
             if args.compare_expected and changed:
                 compare_generated_texture_against_expected(

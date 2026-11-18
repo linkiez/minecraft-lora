@@ -3,9 +3,10 @@
 Restyle every texture of a Minecraft modpack into a consistent, hand-drawn look with an image-editing model, and write
 the result as a ready-to-use resource pack with normal and specular maps in the LabPBR 1.3 format.
 
-The pipeline runs [Qwen-Image-Edit-2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) (a quantised GGUF build)
-inside [ComfyUI](https://github.com/comfyanonymous/ComfyUI), steered by LoRAs that you train on a reference resource
-pack. It fills in the textures that the reference pack does not cover, for example the textures of mods the pack never
+The pipeline runs [Qwen-Image-2.1](https://huggingface.co/Qwen/Qwen-Image-2.1), an image model with a native alpha
+channel, inside [ComfyUI](https://github.com/comfyanonymous/ComfyUI). The earlier
+[Qwen-Image-Edit-2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) path, steered by LoRAs that you train on a
+reference resource pack, is still available with `--model qwen-image-edit-2511`. It fills in the textures that the reference pack does not cover, for example the textures of mods the pack never
 supported.
 
 > **Assets are not included.** You supply the vanilla, mod, and reference-pack textures, and the LoRA weights. Read
@@ -19,12 +20,12 @@ supported.
 - **Restyles by category.** Blocks, items, particles, and environment textures go through the model with a
   category-specific prompt and LoRA. Entity and GUI textures keep their UV layout and are upscaled structurally
   instead, because a model would break them.
-- **Handles the hard cases.** Cutout blocks (plants, pots, bars) are drawn on a flat key colour and keyed out by script,
-  so edges follow the drawing. Animated blocks use one render for all frames so they do not flicker. Greyscale textures
+- **Handles the hard cases.** Cutouts (plants, pots, icons) keep the alpha the model draws, limited to the source's
+  outer shape; UV sheets and dense surfaces keep the exact source outline. Animated blocks use one render for all frames so they do not flicker. Greyscale textures
   that the game tints stay greyscale. Near-identical variants of a block (sides, on/off states) share one drawing.
 - **Writes a complete pack.** Output follows the original paths, includes `pack.mcmeta`, copies animation metadata,
   and estimates `_n` (normal) and `_s` (specular) maps from each texture in the [LabPBR 1.3](https://shaderlabs.org/wiki/LabPBR_Material_Standard) layout, for shader packs.
-- **Is fast and resumable.** With the 4-step Lightning LoRA a texture takes about 18 seconds on an RTX 4090. Rerun the
+- **Is fast and resumable.** With the 4-step Lightning LoRA a texture takes about 8 seconds on an RTX 4090. Rerun the
   same command after an interruption and it continues where it stopped.
 
 ## Requirements

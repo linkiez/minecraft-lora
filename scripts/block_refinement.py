@@ -8,6 +8,9 @@ from PIL import Image, ImageEnhance, ImageFilter
 from resourcepack_layout import target_size
 from texture_frames import rgb_with_transparency_bleed
 
+CUTOUT_EDGE_BLUR_PER_PIXEL = 0.3
+CUTOUT_EDGE_STEEPNESS = 12.0
+
 SOURCE_GUIDE_BLUR_PER_PIXEL = 0.6
 SOURCE_GUIDE_MIX = 0.15
 SOURCE_GUIDE_MIX_ANIMATED = 0.12
@@ -90,3 +93,16 @@ def cleanup_transparent_rgb(image: Image.Image) -> Image.Image:
         rgba[:, :, :3] = np.where(semi, np.clip(restored, 0.0, 255.0), rgba[:, :, :3])
     rgba[:, :, :3] = np.where(alpha == 0, 0.0, rgba[:, :, :3])
     return Image.fromarray(rgba.astype(np.uint8), mode="RGBA")
+
+
+def upscaled_source_alpha(frame: Image.Image, size: tuple[int, int]) -> Image.Image | None:
+    """Upscale the source alpha; cutout (binary) masks get smooth antialiased edges instead of pixel stairs."""
+    if "A" not in frame.getbands():
+        return None
+    alpha = frame.getchannel("A")
+    upscaled = alpha.resize(size, Image.Resampling.BICUBIC)
+    if sum(alpha.histogram()[1:255]) > 0:
+        return upscaled
+    pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
+    smoothed = upscaled.filter(ImageFilter.GaussianBlur(radius=max(0.5, pixel_scale * CUTOUT_EDGE_BLUR_PER_PIXEL)))
+    return smoothed.point(lambda value: max(0, min(255, int((value - 128) * CUTOUT_EDGE_STEEPNESS + 128))))

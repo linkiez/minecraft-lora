@@ -1,0 +1,110 @@
+"""Render textures with Qwen-Image-2.1 through ComfyUI, keeping the alpha channel end to end.
+
+Qwen-Image-2.1 has an RGBA VAE: the source goes in with its transparency and the drawing comes back with its own
+alpha, so cutouts need no key colour. The 16 px source is first enlarged by an upscale model inside the workflow
+(`configs/qwen_image_2_1_edit.json`); from the raw pixel grid the model copies square pixels.
+"""
+
+from __future__ import annotations
+
+import copy
+import uuid
+from pathlib import Path
+
+from PIL import Image
+
+from purebdcraft_creative import deterministic_seed, texture_category
+from qwen_comfy_renderer import ComfyRenderer
+
+INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
+INPUT_SUBFOLDER = "resourcepack_batch"
+NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
+CATEGORY_BODIES = {
+    "item": (
+        "Redesign <image1>, the Minecraft item icon named {name}, as a polished hand-drawn cartoon game icon in the "
+        "PureBDCraft style: bold dark contour, smooth antialiased curves, cel shading and clean highlights. Keep the "
+        "same object, colours, orientation, position, size and outline."
+    ),
+    "block": (
+        "Redesign <image1>, the Minecraft block texture named {name}, as a polished hand-drawn cartoon game texture "
+        "in the PureBDCraft style. It is a flat texture seen straight on, not an object: keep every shape where it "
+        "is, at the same size, with the same colours."
+    ),
+    "particle": (
+        "Redesign <image1>, the Minecraft particle sprite named {name}, as a clean hand-drawn cartoon effect sprite "
+        "in the PureBDCraft style. Keep the same shape, colours, position and size."
+    ),
+    "environment": (
+        "Redesign <image1>, the Minecraft environment texture named {name}, as a polished hand-drawn cartoon game "
+        "texture in the PureBDCraft style, keeping its layout, colours and orientation."
+    ),
+}
+
+
+def qwen21_prompt(relative_path: Path, transparent: bool) -> str:
+    """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on."""
+    name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
+    body = CATEGORY_BODIES.get(texture_category(relative_path) or "", CATEGORY_BODIES["block"]).format(name=name)
+    if transparent:
+        return (
+            f"This is an RGBA image with transparency. {body} {NO_PIXEL_ART} "
+            "The image has alpha channel and the background is transparent."
+        )
+    return f"{body} The texture is seamless and fills the whole frame. {NO_PIXEL_ART}"
+
+
+def build_qwen21_workflow(template: dict, input_name: str, prompt: str, output_prefix: str, seed: int, steps: int) -> dict:
+    """Copy of the template with this texture's input, prompt, seed, steps and output prefix."""
+    workflow = copy.deepcopy(template)
+    nodes = workflow["prompt"]
+    nodes[INPUT_NODE]["inputs"]["image"] = input_name
+    nodes[PROMPT_NODE]["inputs"]["prompt"] = prompt
+    nodes[SAMPLER_NODE]["inputs"]["seed"] = seed
+    nodes[SAMPLER_NODE]["inputs"]["steps"] = steps
+    nodes[SAVE_NODE]["inputs"]["filename_prefix"] = output_prefix
+    return workflow
+
+
+class Qwen21Renderer:
+    """Renders one frame; returns the model's RGBA drawing.
+
+    The prompt argument is ignored: the instruction is built from the texture path in ``frame_key`` so every path
+    of the processing pipeline sends the same Qwen-Image-2.1 wording.
+    """
+
+    def __init__(self, api_url: str, comfy_root: Path, template: dict, steps: int = 4) -> None:
+        self.client = ComfyRenderer(api_url, comfy_root, {"prompt": {}}, steps=steps, lora_strength=0.0, category_loras={})
+        self.comfy_root = comfy_root
+        self.template = template
+        self.steps = steps
+        (comfy_root / "input" / INPUT_SUBFOLDER).mkdir(parents=True, exist_ok=True)
+
+    def wait_until_ready(self) -> None:
+        self.client.wait_until_ready()
+
+    def __call__(self, frame: Image.Image, prompt: str, frame_key: str, seed_key: str | None = None) -> Image.Image:
+        rgba = frame.convert("RGBA")
+        relative_path = Path(frame_key.split("__frame_", 1)[0])
+        transparent = rgba.getchannel("A").getextrema()[0] < 255
+        name = f"{uuid.uuid4().hex}.png"
+        staged = self.comfy_root / "input" / INPUT_SUBFOLDER / name
+        produced: Path | None = None
+        try:
+            rgba.save(staged)
+            workflow = build_qwen21_workflow(
+                self.template,
+                f"{INPUT_SUBFOLDER}/{name}",
+                qwen21_prompt(relative_path, transparent),
+                f"{INPUT_SUBFOLDER}/{name[:-4]}",
+                deterministic_seed(seed_key or frame_key),
+                self.steps,
+            )
+            result = self.client.wait_for_history(self.client.request_json("/prompt", workflow)["prompt_id"])
+            info = result["outputs"][SAVE_NODE]["images"][0]
+            produced = self.comfy_root / "output" / info.get("subfolder", "") / info["filename"]
+            with Image.open(produced) as opened:
+                return opened.convert("RGBA")
+        finally:
+            staged.unlink(missing_ok=True)
+            if produced is not None:
+                produced.unlink(missing_ok=True)
