@@ -81,3 +81,19 @@ def rgb_with_transparency_bleed(image: Image.Image) -> Image.Image:
         palette[labels[opaque]] = rgb[opaque]
         rgb[transparent] = palette[labels[transparent]]
     return Image.fromarray(rgb)
+
+
+def material_colour(frame: Image.Image) -> tuple[int, int, int]:
+    """Mean colour of the visible pixels, weighted by their opacity."""
+    pixels = np.asarray(frame.convert("RGBA"), dtype=np.float32)
+    weights = pixels[..., 3:4] / 255.0
+    total = float(weights.sum())
+    if total <= 0.0:
+        return (0, 0, 0)
+    return tuple(int(round(value)) for value in (pixels[..., :3] * weights).sum(axis=(0, 1)) / total)
+
+
+def flatten_on_colour(frame: Image.Image, colour: tuple[int, int, int]) -> Image.Image:
+    """Composite the frame over an opaque background of one colour."""
+    rgba = frame.convert("RGBA")
+    return Image.alpha_composite(Image.new("RGBA", rgba.size, (*colour, 255)), rgba)

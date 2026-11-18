@@ -12,6 +12,8 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 
 from resourcepack_layout import copy_texture_metadata, target_size
 from texture_frames import (
+    flatten_on_colour,
+    material_colour,
     animation_grid,
     assemble_animation_frames,
     load_texture_metadata,
@@ -212,15 +214,10 @@ def block_conditioning_frame(frame: Image.Image) -> Image.Image:
     The model ignores alpha, so transparent pixels would otherwise reach it as arbitrary (usually black)
     colours and come back as dark fringes wherever its drawing and the source silhouette disagree.
     """
-    rgba = frame.convert("RGBA")
-    pixels = np.asarray(rgba, dtype=np.float32)
-    weights = pixels[..., 3:4] / 255.0
-    total = float(weights.sum())
-    if total <= 0.0 or float(weights.min()) >= 1.0:
+    lowest, highest = frame.convert("RGBA").getchannel("A").getextrema()
+    if lowest >= 255 or highest == 0:
         return frame
-    mean_colour = tuple(int(round(value)) for value in (pixels[..., :3] * weights).sum(axis=(0, 1)) / total)
-    background = Image.new("RGBA", rgba.size, (*mean_colour, 255))
-    return Image.alpha_composite(background, rgba)
+    return flatten_on_colour(frame, material_colour(frame))
 
 
 def compose_block_frame(rgb: Image.Image, frame: Image.Image, resolution: int, animated: bool) -> Image.Image:
