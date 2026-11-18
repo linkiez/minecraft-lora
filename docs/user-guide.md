@@ -76,11 +76,23 @@ python scripts/filter_pairs_by_pack.py --packs-dir /path/to/minecraft/resourcepa
   --pairs-csv datasets/lora_prep/pairs.csv --output-csv datasets/lora_prep/pairs_style.csv --pack-pattern 'bdcraft|sphax'
 ```
 
+Then drop the pairs whose reference shows a different object than the plain texture (packs sometimes keep a texture
+under a name the mod has since reused). Both are compared with CLIP image embeddings; the first run downloads
+`openai/clip-vit-large-patch14`:
+
+```bash
+python scripts/filter_pairs_by_similarity.py --pairs-csv datasets/lora_prep/pairs_style.csv \
+  --output-csv datasets/lora_prep/pairs_clean.csv --threshold block=0.55 --threshold item=0.6 --threshold particle=0.6
+```
+
+Pixel art and its repaint never look identical to CLIP, so the thresholds are low; they were chosen by inspecting
+pairs around them. Below 0.55 for blocks and 0.6 for icons, most pairs show another object.
+
 **Step 3: build one dataset per category.**
 
 ```bash
 for category in block item particle; do
-  python scripts/prepare_qwen_edit_training_dataset.py --pairs-csv datasets/lora_prep/pairs_style.csv \
+  python scripts/prepare_qwen_edit_training_dataset.py --pairs-csv datasets/lora_prep/pairs_clean.csv \
     --category "$category" --output-root "datasets/qwen_edit_pairs_${category}"
 done
 python scripts/upscale_training_controls.py --dataset-root datasets/qwen_edit_pairs_item   # ComfyUI must be running
