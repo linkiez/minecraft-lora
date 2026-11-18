@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from compare_expected_result import compare_expected_to_result
-from purebdcraft_creative import CREATIVE_TEXTURE_CATEGORIES, parse_category_loras
+from purebdcraft_creative import CREATIVE_TEXTURE_CATEGORIES, DEFAULT_CATEGORY_LORAS, parse_category_loras
 from harmonise_variants import harmonise_pack
 from qwen_comfy_renderer import ComfyRenderer, LazyRenderer, resolve_upscale_model_name
 from qwen21_renderer import Qwen21Renderer
@@ -192,7 +192,8 @@ def main() -> int:
     native_alpha = args.model == "qwen-image-2.1"
     default_workflow = "configs/qwen_image_2_1_edit.json" if native_alpha else "configs/qwen_gguf_lora_preflight.json"
     template = json.loads((args.workflow or Path(default_workflow)).read_text(encoding="utf-8"))
-    category_loras = parse_category_loras(args.category_lora)
+    # The default LoRAs were trained for Qwen-Image-Edit-2511; Qwen-Image-2.1 uses only the ones given.
+    category_loras = parse_category_loras(args.category_lora, {} if native_alpha else DEFAULT_CATEGORY_LORAS)
     upscale_model_name = resolve_upscale_model_name(comfy_root, args.upscale_model)
     print(
         "Creative input preprocessing: Qwen FluxKontextImageScale"
@@ -200,7 +201,9 @@ def main() -> int:
         flush=True,
     )
     if native_alpha:
-        renderer = LazyRenderer(Qwen21Renderer(args.api_url, comfy_root, template, args.steps))
+        renderer = LazyRenderer(
+            Qwen21Renderer(args.api_url, comfy_root, template, args.steps, category_loras, args.lora_strength)
+        )
     else:
         renderer = LazyRenderer(
             ComfyRenderer(

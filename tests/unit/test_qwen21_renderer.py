@@ -70,3 +70,31 @@ def test_style_lora_is_chained_after_the_speed_lora() -> None:
     assert style["inputs"]["model"] == ["2", 0] and style["inputs"]["strength_model"] == 0.8
     assert nodes["3"]["inputs"]["model"] == [style_id, 0]
     assert "lora_name" not in template["prompt"]["3"]["inputs"] and template["prompt"]["3"]["inputs"]["model"] == ["2", 0]
+
+
+def test_renderer_applies_the_style_lora_of_the_texture_category(tmp_path: Path) -> None:
+    renderer = Qwen21Renderer(
+        "http://example.test", tmp_path, TEMPLATE, steps=4, style_loras={"item": "item.safetensors"}, style_strength=0.9
+    )
+    sent: list[dict] = []
+    output = tmp_path / "output" / "result.png"
+    output.parent.mkdir(parents=True)
+
+    def request_json(path: str, payload: dict | None = None) -> dict:
+        sent.append(payload or {})
+        return {"prompt_id": "p"}
+
+    def wait_for_history(_: str) -> dict:
+        Image.new("RGBA", (32, 32)).save(output)
+        return {"outputs": {"11": {"images": [{"filename": "result.png"}]}}}
+
+    renderer.client.request_json = request_json
+    renderer.client.wait_for_history = wait_for_history
+    frame = Image.new("RGBA", (16, 16), (90, 90, 90, 255))
+
+    renderer(frame, "", "assets/mod/textures/item/gem.png", None)
+    renderer(frame, "", "assets/mod/textures/block/stone.png", None)
+
+    item_loras = [n["inputs"] for n in sent[0]["prompt"].values() if n["inputs"].get("lora_name") == "item.safetensors"]
+    assert item_loras == [{"model": ["2", 0], "lora_name": "item.safetensors", "strength_model": 0.9}]
+    assert all(n["inputs"].get("lora_name") != "item.safetensors" for n in sent[1]["prompt"].values())

@@ -98,13 +98,26 @@ class Qwen21Renderer:
     """Renders one frame; returns the model's RGBA drawing.
 
     The prompt argument is ignored: the instruction is built from the texture path in ``frame_key`` so every path
-    of the processing pipeline sends the same Qwen-Image-2.1 wording.
+    of the processing pipeline sends the same Qwen-Image-2.1 wording. ``style_loras`` maps a texture category to the
+    style LoRA chained for it (see ``with_style_lora``); categories without one render zero-shot.
     """
 
-    def __init__(self, api_url: str, comfy_root: Path, template: dict, steps: int = 4) -> None:
+    def __init__(
+        self,
+        api_url: str,
+        comfy_root: Path,
+        template: dict,
+        steps: int = 4,
+        style_loras: dict[str, str] | None = None,
+        style_strength: float = 1.0,
+    ) -> None:
         self.client = ComfyRenderer(api_url, comfy_root, {"prompt": {}}, steps=steps, lora_strength=0.0, category_loras={})
         self.comfy_root = comfy_root
         self.template = template
+        self.category_templates = {
+            category: with_style_lora(template, lora_name, style_strength)
+            for category, lora_name in (style_loras or {}).items()
+        }
         self.steps = steps
         (comfy_root / "input" / INPUT_SUBFOLDER).mkdir(parents=True, exist_ok=True)
 
@@ -121,7 +134,7 @@ class Qwen21Renderer:
         try:
             rgba.save(staged)
             workflow = build_qwen21_workflow(
-                self.template,
+                self.category_templates.get(texture_category(relative_path) or "", self.template),
                 f"{INPUT_SUBFOLDER}/{name}",
                 qwen21_prompt(relative_path, transparent),
                 f"{INPUT_SUBFOLDER}/{name[:-4]}",

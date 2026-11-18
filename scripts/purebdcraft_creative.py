@@ -138,8 +138,9 @@ def denoise_for(relative_path: Path) -> float:
     return STYLE_PROFILES[category].denoise if category is not None else 0.0
 
 
-def parse_category_loras(values: list[str]) -> dict[str, str]:
-    category_loras = DEFAULT_CATEGORY_LORAS.copy()
+def parse_category_loras(values: list[str], defaults: dict[str, str] = DEFAULT_CATEGORY_LORAS) -> dict[str, str]:
+    """``CATEGORY=FILENAME`` overrides applied on top of ``defaults``."""
+    category_loras = dict(defaults)
     for value in values:
         category, separator, lora_name = value.partition("=")
         if separator != "=" or category not in CREATIVE_TEXTURE_CATEGORIES or not lora_name:

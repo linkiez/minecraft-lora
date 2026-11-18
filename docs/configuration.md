@@ -58,7 +58,7 @@ Generates the pack. Run `python scripts/qwen_resourcepack_batch.py --help` for t
 | `--upscale-model` | none | Optional upscale model from `tools/ComfyUI/models/upscale_models/` applied to the input |
 | `--upscale-category CATEGORY` | all | Apply `--upscale-model` only to this category. Repeatable. `run_batch.sh` upscales `item` only |
 | `--lora-strength` | `0.8` | Strength of the category LoRA |
-| `--category-lora CATEGORY=FILE` | block and item defaults | Override the LoRA for `item`, `block`, `particle`, or `environment`. Repeatable |
+| `--category-lora CATEGORY=FILE` | block and item defaults (2511); none (2.1) | Style LoRA for `item`, `block`, `particle`, or `environment`. Repeatable. With Qwen-Image-2.1 only the given categories get a LoRA, chained after the Lightning LoRA; the others render zero-shot |
 | `--normal-strength` | `2.0` | Strength of generated normal maps |
 | `--max-textures` | `0` (all) | Stop after this many textures |
 | `--texture PATH` | all | Process only this pack-relative path (for example `assets/mod/textures/block/x.png`). Repeatable |

@@ -72,6 +72,10 @@ def test_category_specific_loras_are_enabled_by_default() -> None:
     }
 
 
+def test_category_loras_can_start_without_defaults() -> None:
+    assert parse_category_loras(["item=item.safetensors"], defaults={}) == {"item": "item.safetensors"}
+
+
 def test_build_workflow_uses_purebdcraft_style_reference_as_second_image() -> None:
     template = {
         "prompt": {
