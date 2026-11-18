@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Upscale the control images of a training dataset with the same ComfyUI upscale model the batch uses.
 
-`run_batch.sh` enlarges 16 px item icons with an upscale model before the model sees them. A LoRA trained on raw
+The generation workflow enlarges every 16 px source with an upscale model before the model sees it. A LoRA trained on raw
 16 px controls learns from a different input than it gets at generation time, so the dataset's controls are passed
 through the same upscale model. Controls are replaced in place (the dataset's control files and musubi links).
 """
@@ -14,22 +14,39 @@ import uuid
 from pathlib import Path
 
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from qwen_comfy_renderer import ComfyRenderer
 
 INPUT_SUBFOLDER = "training_controls"
+# PNG text chunk written on upscaled controls, so a rerun never upscales a control twice.
+UPSCALED_MARKER = "upscaled-by"
+ALPHA_SCALE = 4.0  # the upscale models in use are 4x; alpha follows bilinearly, as in the generation workflow
 
 
 def upscale_workflow(input_name: str, model_name: str, output_prefix: str) -> dict:
-    """ComfyUI API graph: load the control, run the upscale model, save the result."""
+    """ComfyUI API graph: colour through the upscale model, alpha scaled bilinearly, rejoined and saved as RGBA."""
     return {
         "prompt": {
             "1": {"class_type": "LoadImage", "inputs": {"image": input_name}},
             "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": model_name}},
             "3": {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["2", 0], "image": ["1", 0]}},
-            "4": {"class_type": "SaveImage", "inputs": {"images": ["3", 0], "filename_prefix": output_prefix}},
+            "4": {"class_type": "MaskToImage", "inputs": {"mask": ["1", 1]}},
+            "5": {
+                "class_type": "ImageScaleBy",
+                "inputs": {"image": ["4", 0], "upscale_method": "bilinear", "scale_by": ALPHA_SCALE},
+            },
+            "6": {"class_type": "ImageToMask", "inputs": {"image": ["5", 0], "channel": "red"}},
+            "7": {"class_type": "JoinImageWithAlpha", "inputs": {"image": ["3", 0], "alpha": ["6", 0]}},
+            "8": {"class_type": "SaveImage", "inputs": {"images": ["7", 0], "filename_prefix": output_prefix}},
         }
     }
+
+
+def is_upscaled(path: Path) -> bool:
+    """True when the control was already written by this script."""
+    with Image.open(path) as image:
+        return UPSCALED_MARKER in image.info
 
 
 def upscale_controls(dataset_root: Path, comfy_root: Path, api_url: str, model_name: str) -> int:
@@ -41,18 +58,24 @@ def upscale_controls(dataset_root: Path, comfy_root: Path, api_url: str, model_n
     done = 0
     for record in records:
         control_path = Path(record["control_path"])
+        if is_upscaled(control_path):
+            continue
         with Image.open(control_path) as control:
-            if max(control.size) > 64:  # already upscaled by an earlier run
-                continue
             staged_name = f"{uuid.uuid4().hex}.png"
-            control.convert("RGB").save(input_root / staged_name)
+            control.convert("RGBA").save(input_root / staged_name)
         try:
             prefix = f"{INPUT_SUBFOLDER}/{staged_name[:-4]}"
             submitted = client.request_json("/prompt", upscale_workflow(f"{INPUT_SUBFOLDER}/{staged_name}", model_name, prefix))
-            info = client.wait_for_history(submitted["prompt_id"])["outputs"]["4"]["images"][0]
+            info = client.wait_for_history(submitted["prompt_id"])["outputs"]["8"]["images"][0]
             produced = comfy_root / "output" / info.get("subfolder", "") / info["filename"]
+            marker = PngInfo()
+            marker.add_text(UPSCALED_MARKER, model_name)
             with Image.open(produced) as upscaled:
-                upscaled.convert("RGB").save(control_path)  # rewrites the musubi link target in place
+                # Opaque controls stay RGB; rewriting in place updates the musubi link target too.
+                image = upscaled.convert("RGBA")
+                if image.getchannel("A").getextrema()[0] == 255:
+                    image = image.convert("RGB")
+                image.save(control_path, pnginfo=marker)
             produced.unlink(missing_ok=True)
         finally:
             (input_root / staged_name).unlink(missing_ok=True)
