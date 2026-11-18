@@ -68,41 +68,60 @@ python scripts/prepare_lora_crosswalk.py
 It writes `datasets/lora_prep/pairs.csv` (the pairs) plus `base_only.csv`, `resourcepack_only.csv`, `all_base.csv`,
 split files, and `summary.json`. Check `pairs_total` in the summary: the more pairs, the better the style transfer.
 
-**Step 2: build one dataset per category.**
+**Step 2: keep only pairs in the target style.** `texture/` is often several packs merged together. When it was
+built from the game's `resourcepacks` folder, drop the pairs whose reference texture came from a pack in another style:
 
 ```bash
-python scripts/prepare_qwen_edit_training_dataset.py --category block --output-root datasets/qwen_edit_pairs_block
-python scripts/prepare_qwen_edit_training_dataset.py --category item  --output-root datasets/qwen_edit_pairs_item
+python scripts/filter_pairs_by_pack.py --packs-dir /path/to/minecraft/resourcepacks \
+  --pairs-csv datasets/lora_prep/pairs.csv --output-csv datasets/lora_prep/pairs_style.csv --pack-pattern 'bdcraft|sphax'
+```
+
+**Step 3: build one dataset per category.**
+
+```bash
+for category in block item particle; do
+  python scripts/prepare_qwen_edit_training_dataset.py --pairs-csv datasets/lora_prep/pairs_style.csv \
+    --category "$category" --output-root "datasets/qwen_edit_pairs_${category}"
+done
+python scripts/upscale_training_controls.py --dataset-root datasets/qwen_edit_pairs_item   # ComfyUI must be running
 ```
 
 Each dataset gets `control/` (the plain texture), `target/` (the reference-pack texture), a caption per pair, and
-`metadata.jsonl`. Animated textures are split into frames. The command refuses to write into an existing folder, so
-delete or rename an old one first. The captions use the same wording as the generation prompts in
-`scripts/purebdcraft_creative.py`; if you edit one, edit the other, or the LoRA and the prompt drift apart.
+`metadata.jsonl`. The command refuses to write into an existing folder, so delete or rename an old one first.
 
-**Step 3: train.** One run per category:
+- **Only real repaints are kept.** A pair is skipped unless the reference texture is at least four times wider than
+  the plain one (`--min-target-scale 4`). Same-resolution and 2x targets are pixel art and teach the LoRA to answer
+  with square pixels.
+- **Long animations are sampled.** At most four evenly spread frames per animation (`--max-frames 4`); otherwise a
+  128-frame water animation outweighs dozens of textures.
+- **Samples look exactly like generation inputs.** Cutouts and icons are flattened on the key colour the batch would
+  choose, transparent blocks on their material colour, and the caption is the very prompt the batch sends
+  (`scripts/training_pair_view.py`). Musubi Tuner drops the alpha channel, so raw RGBA would show the model whatever
+  colour hides under transparent pixels.
+- **Icon controls are upscaled** by `upscale_training_controls.py` with the same model `run_batch.sh` applies to icons
+  (`4xNomos8kDAT`), so the LoRA learns from the input it gets at generation time.
+
+**Step 4: train.** One run per category (stop ComfyUI first; training needs the whole GPU):
 
 ```bash
-scripts/train_qwen_edit_2511_lora.sh \
-  --dataset-config configs/qwen_edit_2511_block_dataset.toml \
-  --output-dir models/lora_qwen_edit_2511_minecraft_block \
-  --output-name minecraft-block-qwen-edit-2511-r16
-
-scripts/train_qwen_edit_2511_lora.sh \
-  --dataset-config configs/qwen_edit_2511_item_dataset.toml \
-  --output-dir models/lora_qwen_edit_2511_minecraft_item \
-  --output-name minecraft-item-qwen-edit-2511-r16
+for category in block item particle; do
+  scripts/train_qwen_edit_2511_lora.sh \
+    --dataset-config "configs/qwen_edit_2511_${category}_dataset.toml" \
+    --output-dir "models/lora_qwen_edit_2511_minecraft_${category}" \
+    --output-name "minecraft-${category}-qwen-edit-2511-r16"
+done
 ```
 
 The script has three phases: cache VAE latents, cache text-encoder outputs, and train for two epochs. The first two
 are skipped when the caches are already complete. Training saves its state periodically; if it is interrupted, rerun
 the same command and it resumes from the latest state. Expect hours per category on a 24 GB card.
 
-**Step 4: install the result.** Copy the final file into ComfyUI:
+**Step 5: install the result.** Copy the final files into ComfyUI:
 
 ```bash
-cp models/lora_qwen_edit_2511_minecraft_block/minecraft-block-qwen-edit-2511-r16.safetensors tools/ComfyUI/models/loras/
-cp models/lora_qwen_edit_2511_minecraft_item/minecraft-item-qwen-edit-2511-r16.safetensors  tools/ComfyUI/models/loras/
+for category in block item particle; do
+  cp "models/lora_qwen_edit_2511_minecraft_${category}/minecraft-${category}-qwen-edit-2511-r16.safetensors" tools/ComfyUI/models/loras/
+done
 ```
 
 The output folder also holds intermediate checkpoints that you can try instead of the final file.

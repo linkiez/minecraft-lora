@@ -123,3 +123,68 @@ def test_prepare_dataset_filters_category_and_uses_atlas_caption(tmp_path: Path)
     assert entity_caption.is_file()
     assert "UV atlas" in entity_caption.read_text(encoding="utf-8")
     assert not (tmp_path / "dataset/target/assets/mod/textures/item/gem.png").exists()
+
+
+def test_prepare_dataset_skips_pairs_whose_target_is_not_upscaled_enough(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    pixel_art = tmp_path / "pixel_art.png"
+    painted = tmp_path / "painted.png"
+    save_image(source, (16, 16), "red")
+    save_image(pixel_art, (32, 32), "blue")
+    save_image(painted, (128, 128), "blue")
+    pairs = tmp_path / "pairs.csv"
+    write_pairs(
+        pairs,
+        [
+            {"rel_key": "assets/mod/textures/item/low.png", "base_path": str(source), "resource_path": str(pixel_art)},
+            {"rel_key": "assets/mod/textures/item/high.png", "base_path": str(source), "resource_path": str(painted)},
+        ],
+    )
+
+    count, skipped = prepare_dataset(pairs, tmp_path / "dataset", min_target_scale=4.0)
+
+    assert (count, skipped) == (1, 1)
+    assert (tmp_path / "dataset/target/assets/mod/textures/item/high.png").is_file()
+
+
+def test_prepare_dataset_presents_item_cutouts_as_the_generation_batch_does(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    target = tmp_path / "target.png"
+    for path, size in ((source, 16), (target, 128)):
+        frame = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        unit = size // 16
+        frame.paste((200, 40, 40, 255), (4 * unit, 2 * unit, 12 * unit, 14 * unit))
+        frame.paste((0, 0, 0, 0), (4 * unit, 2 * unit, 8 * unit, 8 * unit))
+        frame.save(path)
+    pairs = tmp_path / "pairs.csv"
+    write_pairs(
+        pairs, [{"rel_key": "assets/mod/textures/item/gem.png", "base_path": str(source), "resource_path": str(target)}]
+    )
+
+    prepare_dataset(pairs, tmp_path / "dataset")
+
+    record = json.loads((tmp_path / "dataset/metadata.jsonl").read_text(encoding="utf-8"))
+    control = Image.open(record["control_path"])
+    target_image = Image.open(record["image_path"])
+    assert control.mode == "RGB" and target_image.mode == "RGB"
+    assert control.getpixel((0, 0)) == target_image.getpixel((0, 0)) != (0, 0, 0)
+    assert "background is one flat solid" in record["caption"]
+
+
+def test_prepare_dataset_samples_a_few_frames_of_long_animations(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    target = tmp_path / "target.png"
+    save_image(source, (16, 16 * 32), "red")
+    save_image(target, (64, 64 * 32), "blue")
+    for path in (source, target):
+        Path(f"{path}.mcmeta").write_text(json.dumps({"animation": {"frametime": 2}}), encoding="utf-8")
+    pairs = tmp_path / "pairs.csv"
+    write_pairs(
+        pairs, [{"rel_key": "assets/mod/textures/block/water.png", "base_path": str(source), "resource_path": str(target)}]
+    )
+
+    count, _ = prepare_dataset(pairs, tmp_path / "dataset", max_frames=4)
+
+    names = sorted(path.name for path in (tmp_path / "dataset/target/assets/mod/textures/block").glob("*.png"))
+    assert count == 4
+    assert names == ["water__frame_0000.png", "water__frame_0008.png", "water__frame_0016.png", "water__frame_0024.png"]

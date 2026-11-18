@@ -13,8 +13,11 @@ from pathlib import Path
 from PIL import Image
 
 from texture_frames import load_texture_metadata, split_animation_frames
+from training_pair_view import inference_view, target_scale
 
 TEXTURE_CATEGORIES = ("item", "block", "entity", "gui", "environment", "particle")
+# Categories the generation batch sends to the model; their samples mirror what the batch sends.
+GENERATED_CATEGORIES = ("item", "block", "environment", "particle")
 
 
 def parse_args() -> argparse.Namespace:
@@ -22,6 +25,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pairs-csv", type=Path, default=Path("datasets/lora_prep/pairs.csv"))
     parser.add_argument("--output-root", type=Path, default=Path("datasets/qwen_edit_pairs"))
     parser.add_argument("--category", action="append", choices=TEXTURE_CATEGORIES)
+    parser.add_argument(
+        "--min-target-scale",
+        type=float,
+        default=4.0,
+        help="Skip pairs whose reference texture is less than this many times wider than the plain one "
+        "(same-resolution or 2x targets are pixel art and teach the model to output square pixels).",
+    )
+    parser.add_argument(
+        "--max-frames", type=int, default=4, help="Frames sampled from each animation, evenly spread (0: all)."
+    )
     return parser.parse_args()
 
 
@@ -93,24 +106,20 @@ def frame_path(relative_path: Path, frame_index: int) -> Path:
 def save_pair(
     control: Image.Image,
     target: Image.Image,
-    relative_path: Path,
+    output_relative: Path,
     output_root: Path,
-    frame_index: int,
+    caption: str,
 ) -> None:
-    output_relative = frame_path(relative_path, frame_index)
     control_path = output_root / "control" / output_relative
     target_path = output_root / "target" / output_relative
     control_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     control.save(control_path)
     target.save(target_path)
-    target_path.with_suffix(".txt").write_text(
-        instruction_for(relative_path, frame_index) + "\n",
-        encoding="utf-8",
-    )
+    target_path.with_suffix(".txt").write_text(caption + "\n", encoding="utf-8")
 
 
-def prepare_row(row: dict[str, str], output_root: Path) -> int:
+def prepare_row(row: dict[str, str], output_root: Path, min_target_scale: float = 1.0, max_frames: int = 0) -> int:
     relative_path = Path(row["rel_key"])
     control_path = Path(row["base_path"])
     target_path = Path(row["resource_path"])
@@ -119,26 +128,25 @@ def prepare_row(row: dict[str, str], output_root: Path) -> int:
 
     control_frames = load_frames(control_path)
     target_frames = load_frames(target_path)
+    if target_scale(control_frames[0], target_frames[0]) < min_target_scale:
+        return 0
     frame_count = max(len(control_frames), len(target_frames))
-    if frame_count == 1:
-        output_control = output_root / "control" / relative_path
-        output_target = output_root / "target" / relative_path
-        hardlink(control_path, output_control)
-        hardlink(target_path, output_target)
-        output_target.with_suffix(".txt").write_text(instruction_for(relative_path) + "\n", encoding="utf-8")
-        return 1
-
-    for frame_index in range(frame_count):
-        control_index = min(len(control_frames) - 1, frame_index * len(control_frames) // frame_count)
-        target_index = min(len(target_frames) - 1, frame_index * len(target_frames) // frame_count)
-        save_pair(
-            control_frames[control_index],
-            target_frames[target_index],
-            relative_path,
-            output_root,
-            frame_index,
-        )
-    return frame_count
+    # A long animation (water: 128 frames) would otherwise outweigh dozens of other textures.
+    step = max(1, -(-frame_count // max_frames)) if max_frames > 0 else 1
+    frame_indices = range(0, frame_count, step)
+    # Categories the batch generates are stored as the batch presents them; atlases keep their raw pixels.
+    generated_category = category_for(relative_path) in GENERATED_CATEGORIES
+    for frame_index in frame_indices:
+        control = control_frames[min(len(control_frames) - 1, frame_index * len(control_frames) // frame_count)]
+        target = target_frames[min(len(target_frames) - 1, frame_index * len(target_frames) // frame_count)]
+        output_relative = relative_path if frame_count == 1 else frame_path(relative_path, frame_index)
+        if generated_category:
+            view = inference_view(relative_path, control, target)
+            save_pair(view.control, view.target, output_relative, output_root, view.caption)
+        else:
+            caption = instruction_for(relative_path, None if frame_count == 1 else frame_index)
+            save_pair(control, target, output_relative, output_root, caption)
+    return len(frame_indices)
 
 
 def write_metadata(output_root: Path) -> int:
@@ -171,6 +179,8 @@ def prepare_dataset(
     pairs_csv: Path,
     output_root: Path,
     allowed_categories: set[str] | None = None,
+    min_target_scale: float = 1.0,
+    max_frames: int = 0,
 ) -> tuple[int, int]:
     if output_root.exists():
         raise FileExistsError(f"Refusing to mix an existing dataset: {output_root}")
@@ -182,7 +192,7 @@ def prepare_dataset(
                 skipped += 1
                 continue
             try:
-                row_count = prepare_row(row, output_root)
+                row_count = prepare_row(row, output_root, min_target_scale, max_frames)
             except (OSError, ValueError):
                 row_count = 0
             if row_count:
@@ -198,7 +208,7 @@ def prepare_dataset(
 def main() -> None:
     args = parse_args()
     categories = set(args.category) if args.category else None
-    generated, skipped = prepare_dataset(args.pairs_csv, args.output_root, categories)
+    generated, skipped = prepare_dataset(args.pairs_csv, args.output_root, categories, args.min_target_scale, args.max_frames)
     print(f"Qwen edit dataset complete: pairs={generated} skipped={skipped} output={args.output_root}")
 
 
