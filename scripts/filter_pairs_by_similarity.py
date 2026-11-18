@@ -33,7 +33,8 @@ def keep_pair(category: str, similarity: float, thresholds: Callable[[str], floa
     return similarity >= thresholds(category)
 
 
-def _clip_view(frame: Image.Image, pixel_art: bool) -> Image.Image:
+def clip_view(frame: Image.Image, pixel_art: bool) -> Image.Image:
+    """The frame at CLIP's input width on a neutral grey background (nearest-neighbour for pixel art)."""
     rgba = frame.convert("RGBA")
     height = max(1, round(CLIP_INPUT_SIZE * rgba.height / rgba.width))
     resample = Image.Resampling.NEAREST if pixel_art else Image.Resampling.LANCZOS
@@ -41,8 +42,8 @@ def _clip_view(frame: Image.Image, pixel_art: bool) -> Image.Image:
     return Image.alpha_composite(Image.new("RGBA", rgba.size, NEUTRAL_BACKGROUND), rgba).convert("RGB")
 
 
-def score_pairs(rows: list[dict[str, str]], model_id: str) -> list[float]:
-    """Cosine similarity of the CLIP embeddings of each pair's first frames (-1 when a file cannot be read)."""
+def clip_similarity(model_id: str) -> Callable[[list[Image.Image], list[Image.Image]], list[float]]:
+    """A function giving the cosine similarity of the CLIP image embeddings of two equal-length image lists."""
     import torch
     from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection
 
@@ -55,14 +56,23 @@ def score_pairs(rows: list[dict[str, str]], model_id: str) -> list[float]:
         with torch.no_grad():
             return torch.nn.functional.normalize(model(pixel_values=pixels).image_embeds, dim=-1)
 
+    def similarity(first: list[Image.Image], second: list[Image.Image]) -> list[float]:
+        return [float(value) for value in (embed(first) * embed(second)).sum(-1).tolist()]
+
+    return similarity
+
+
+def score_pairs(rows: list[dict[str, str]], model_id: str) -> list[float]:
+    """Cosine similarity of the CLIP embeddings of each pair's first frames (-1 when a file cannot be read)."""
+    similarity = clip_similarity(model_id)
     scores = [-1.0] * len(rows)
     pending: list[tuple[int, Image.Image, Image.Image]] = []
 
     def flush() -> None:
         if pending:
-            similarity = (embed([p[1] for p in pending]) * embed([p[2] for p in pending])).sum(-1).tolist()
-            for (index, _, _), value in zip(pending, similarity, strict=True):
-                scores[index] = float(value)
+            values = similarity([p[1] for p in pending], [p[2] for p in pending])
+            for (index, _, _), value in zip(pending, values, strict=True):
+                scores[index] = value
             pending.clear()
 
     for index, row in enumerate(rows):
@@ -71,7 +81,7 @@ def score_pairs(rows: list[dict[str, str]], model_id: str) -> list[float]:
             target = load_frames(Path(row["resource_path"]))[0]
         except (OSError, ValueError):
             continue
-        pending.append((index, _clip_view(control, pixel_art=True), _clip_view(target, pixel_art=False)))
+        pending.append((index, clip_view(control, pixel_art=True), clip_view(target, pixel_art=False)))
         if len(pending) == BATCH_SIZE:
             flush()
     flush()
