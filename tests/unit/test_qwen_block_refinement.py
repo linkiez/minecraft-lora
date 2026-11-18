@@ -5,7 +5,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from qwen_texture_processing import finish_creative_block_quality, refine_block_definition
+from block_refinement import finish_creative_block_quality, refine_block_definition
 
 
 def test_refine_block_definition_preserves_source_internal_structure() -> None:
