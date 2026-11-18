@@ -8,6 +8,7 @@ from PIL import Image, ImageChops, ImageStat
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from qwen_texture_processing import (
+    resolve_items,
     process_texture,
     seed_key_for,
 )
@@ -405,3 +406,15 @@ def test_animated_non_block_frames_share_one_seed() -> None:
 
     assert seed_key_for(path, 0, 8) == seed_key_for(path, 5, 8)
     assert seed_key_for(path, 0, 1) != seed_key_for(Path("assets/mod/textures/item/clock.png"), 0, 1)
+
+
+def test_resolve_items_accepts_several_categories(tmp_path: Path) -> None:
+    discovered = {
+        Path("assets/mod/textures/block/stone.png"): tmp_path / "stone.png",
+        Path("assets/mod/textures/item/gem.png"): tmp_path / "gem.png",
+        Path("assets/mod/textures/particle/spark.png"): tmp_path / "spark.png",
+    }
+
+    items = resolve_items(discovered, [], False, ["block", "item"], tmp_path / "refs")
+
+    assert [path.parts[3] for path, _ in items] == ["block", "item"]

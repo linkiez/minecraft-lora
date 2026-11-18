@@ -73,8 +73,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--only-category",
+        action="append",
         choices=CREATIVE_TEXTURE_CATEGORIES,
-        help="Process only one creative category (item, block, particle, environment).",
+        help="Process only this creative category (item, block, particle, environment). Repeat to combine several.",
     )
     parser.add_argument(
         "--compare-expected",

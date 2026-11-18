@@ -121,6 +121,7 @@ Common variations:
 
 ```bash
 scripts/run_batch.sh --only-category block               # one category (block, item, particle, environment)
+scripts/run_batch.sh --only-category block --only-category item   # several categories in one run
 scripts/run_batch.sh --max-textures 10 --output-root output/test    # a quick trial in a separate folder
 scripts/run_batch.sh --texture assets/mod/textures/block/gem.png --overwrite   # one texture, regenerate it
 scripts/run_batch.sh --workers 4                         # more textures in flight at once
