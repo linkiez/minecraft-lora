@@ -44,15 +44,10 @@ The textures to generate are then "everything under `original/` and `mods/` that
 
 ## 2. Choose where the LoRAs come from
 
-The workflow always loads a LoRA, and none is shipped. For blocks and items the batch looks for:
-
-- `minecraft-block-qwen-edit-2511-r16.safetensors`
-- `minecraft-item-qwen-edit-2511-r16.safetensors`
-
-in `tools/ComfyUI/models/loras/`. Either train them (next section), copy in LoRAs you already have, or point to other
-files with `--category-lora block=<file>` and `--category-lora item=<file>`. Particles, environment, and other
-non-structural textures use the LoRA named in the workflow file (`configs/qwen_gguf_lora_preflight.json`, node 2)
-unless you override them the same way.
+Qwen-Image-2.1 (the default model) works without a style LoRA: a category with no LoRA renders zero-shot. A style
+LoRA per category moves the result closer to your reference pack. `scripts/run_batch.sh` names the ones it uses with
+`--category-lora CATEGORY=FILE`; each file must be in `tools/ComfyUI/models/loras/`. Train them (next section), copy in
+LoRAs you already have, or remove the option to render that category zero-shot.
 
 ## 3. Train the category LoRAs
 
@@ -93,50 +88,55 @@ pairs around them. Below 0.55 for blocks and 0.6 for icons, most pairs show anot
 ```bash
 for category in block item particle; do
   python scripts/prepare_qwen_edit_training_dataset.py --pairs-csv datasets/lora_prep/pairs_clean.csv \
-    --category "$category" --output-root "datasets/qwen_edit_pairs_${category}"
+    --category "$category" --output-root "datasets/qwen_edit_pairs_${category}" --holdout 15
+  python scripts/upscale_training_controls.py --dataset-root "datasets/qwen_edit_pairs_${category}"  # ComfyUI running
 done
-python scripts/upscale_training_controls.py --dataset-root datasets/qwen_edit_pairs_item   # ComfyUI must be running
 ```
 
-Each dataset gets `control/` (the plain texture), `target/` (the reference-pack texture), a caption per pair, and
-`metadata.jsonl`. The command refuses to write into an existing folder, so delete or rename an old one first.
+Each dataset gets `control/` (the plain texture), `target/` (the reference-pack texture), a caption per pair,
+`metadata.jsonl`, and `holdout.csv` (pairs kept out of training for step 5). The command refuses to write into an
+existing folder, so delete or rename an old one first.
 
 - **Only real repaints are kept.** A pair is skipped unless the reference texture is at least four times wider than
   the plain one (`--min-target-scale 4`). Same-resolution and 2x targets are pixel art and teach the LoRA to answer
   with square pixels.
 - **Long animations are sampled.** At most four evenly spread frames per animation (`--max-frames 4`); otherwise a
   128-frame water animation outweighs dozens of textures.
-- **Samples look exactly like generation inputs.** Cutouts and icons are flattened on the key colour the batch would
-  choose, transparent blocks on their material colour, and the caption is the very prompt the batch sends
-  (`scripts/training_pair_view.py`). Musubi Tuner drops the alpha channel, so raw RGBA would show the model whatever
-  colour hides under transparent pixels.
-- **Icon controls are upscaled** by `upscale_training_controls.py` with the same model `run_batch.sh` applies to icons
-  (`4xNomos8kDAT`), so the LoRA learns from the input it gets at generation time.
+- **Samples look exactly like generation inputs** (`scripts/training_pair_view.py`). Both images keep their alpha
+  channel; transparent blocks the batch draws on their material colour are flattened the same way; the caption is the
+  very prompt the batch sends. `--model qwen-image-edit-2511` builds the older, key-colour samples instead.
+- **Controls are upscaled** by `upscale_training_controls.py` with the model the generation workflow applies
+  (`4xNomos8kDAT`, alpha scaled separately), so the LoRA learns from the input it gets at generation time.
 
 **Step 4: train.** One run per category (stop ComfyUI first; training needs the whole GPU):
 
 ```bash
-for category in block item particle; do
-  scripts/train_qwen_edit_2511_lora.sh \
-    --dataset-config "configs/qwen_edit_2511_${category}_dataset.toml" \
-    --output-dir "models/lora_qwen_edit_2511_minecraft_${category}" \
-    --output-name "minecraft-${category}-qwen-edit-2511-r16"
+for category in item particle block; do
+  scripts/train_qwen_image_21_lora.sh \
+    --dataset-config "configs/qwen_image_21_${category}_dataset.toml" \
+    --output-dir "models/lora_qwen_image_21_minecraft_${category}" \
+    --output-name "minecraft-${category}-qwen-image-21-r16"
 done
 ```
 
-The script has three phases: cache VAE latents, cache text-encoder outputs, and train for two epochs. The first two
-are skipped when the caches are already complete. Training saves its state periodically; if it is interrupted, rerun
-the same command and it resumes from the latest state. Expect hours per category on a 24 GB card.
+The script caches VAE latents and text-encoder outputs (skipped when complete), trains 1500 steps (`--max-steps`),
+saves a checkpoint every 200 steps, and converts every checkpoint to ComfyUI format (`*_comfyui.safetensors`). If it is
+interrupted, rerun the same command and it resumes from the latest state. On an RTX 4090 a step takes about 5.5 s, so
+1500 steps take about 2 h 20 min. Give large datasets more steps: about 3 passes over the samples worked for icons.
 
-**Step 5: install the result.** Copy the final files into ComfyUI:
+**Step 5: pick the checkpoint.** The training loss keeps falling, so it does not say which checkpoint is best. Render
+the held-out pairs with every checkpoint and with no LoRA (ComfyUI running):
 
 ```bash
-for category in block item particle; do
-  cp "models/lora_qwen_edit_2511_minecraft_${category}/minecraft-${category}-qwen-edit-2511-r16.safetensors" tools/ComfyUI/models/loras/
-done
+python scripts/evaluate_qwen21_loras.py --holdout datasets/qwen_edit_pairs_item/holdout.csv \
+  $(for f in models/lora_qwen_image_21_minecraft_item/*_comfyui.safetensors; do printf -- '--lora %s ' "$f"; done) \
+  --output output/lora_eval/item
 ```
 
-The output folder also holds intermediate checkpoints that you can try instead of the final file.
+It links the checkpoints into ComfyUI's LoRA folder and writes `contact_sheet.jpg` (source, reference, one column per
+variant), the drawings, and `scores.csv` (CLIP similarity to the reference). Pick the checkpoint that looks best and
+scores above zero-shot, then name it in `scripts/run_batch.sh` with `--category-lora`. If none beats zero-shot, leave
+the category without a LoRA.
 
 ## 4. Generate the resource pack
 
@@ -166,20 +166,20 @@ python scripts/qwen_resourcepack_batch.py \
   --reference-root texture \
   --resolution 2048 \
   --steps 12 \
-  --category-lora block=minecraft-block-qwen-edit-2511-r16.safetensors \
-  --category-lora item=minecraft-item-qwen-edit-2511-r16.safetensors
+  --lora-strength 1.0 \
+  --category-lora item=minecraft-item-qwen-image-21-r16-step00001400_comfyui.safetensors
 ```
 
 **What happens to each texture**
 
 | Category | Treatment |
 |---|---|
-| `block` | Restyled as a flat, tileable face texture. Cutouts are redrawn on a flat key colour and keyed out; animated blocks reuse one render for all frames. |
+| `block` | Restyled as a flat, tileable face texture. Cutouts keep the model's own alpha channel, clipped to the source silhouette; animated blocks reuse one render for all frames. |
 | `item`, `particle`, `environment`, other | Restyled with the category prompt, keeping silhouette and transparency. |
 | `entity` | Not sent to the model: colours are quantised and the texture is upscaled so UV islands stay intact. PBR maps are generated. |
 | `gui` | Same structural upscale, without PBR maps. |
 
-**Speed and resuming.** With the Lightning LoRA one render takes about 18 seconds on an RTX 4090, and `--workers`
+**Speed and resuming.** With the Lightning LoRA one render takes about 8 seconds on an RTX 4090, and `--workers`
 keeps the GPU busy while the CPU finishes other textures. A texture that already exists in the output folder is
 skipped, so after an interruption you simply run the same command again; missing `_n`/`_s` maps are completed. Use
 `--overwrite` to regenerate. Only one batch may write to an output folder at a time.
