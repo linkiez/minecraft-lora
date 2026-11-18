@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -208,9 +209,12 @@ def test_comfy_renderer_submits_category_style_reference_as_image2(tmp_path: Pat
         }
     }
     style_root = tmp_path / "styles"
-    item_root = style_root / "qwen_edit_pairs_item" / "musubi_target"
-    item_root.mkdir(parents=True)
-    Image.new("RGB", (16, 16), "blue").save(item_root / "purebdcraft.png")
+    # Particles still use a style reference; blocks and items are driven by the source alone.
+    particle_root = style_root / "qwen_edit_pairs"
+    particle_root.mkdir(parents=True)
+    Image.new("RGB", (16, 16), "blue").save(particle_root / "purebdcraft.png")
+    record = {"caption": "Redesign this Minecraft particle named spark", "image_path": str(particle_root / "purebdcraft.png")}
+    (particle_root / "metadata.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
     renderer = ComfyRenderer(
         "http://example.test",
         tmp_path,
@@ -239,7 +243,7 @@ def test_comfy_renderer_submits_category_style_reference_as_image2(tmp_path: Pat
         "outputs": {"16": {"images": [{"filename": "result.png"}]}}
     }
 
-    renderer(Image.new("RGB", (8, 8), "red"), "redesign", "assets/mod/textures/item/test.png")
+    renderer(Image.new("RGB", (8, 8), "red"), "redesign", "assets/mod/textures/particle/test.png")
 
     positive_inputs = submitted_workflows[0]["prompt"]["9"]["inputs"]
     assert positive_inputs["image2"] == ["20", 0]
@@ -306,7 +310,7 @@ def test_comfy_renderer_removes_comfyui_output_and_temp_inputs(tmp_path: Path) -
     renderer.request_json = lambda path, payload=None: {"prompt_id": "p"}
     renderer.wait_for_history = lambda _: {"outputs": {"16": {"images": [{"filename": "result.png"}]}}}
 
-    result = renderer(Image.new("RGB", (8, 8), "red"), "redesign", "assets/mod/textures/item/test.png")
+    result = renderer(Image.new("RGB", (8, 8), "red"), "redesign", "assets/mod/textures/particle/test.png")
 
     assert result.size == (64, 64)
     assert not output_path.exists()

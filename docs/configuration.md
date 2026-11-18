@@ -62,7 +62,7 @@ Generates the pack. Run `python scripts/qwen_resourcepack_batch.py --help` for t
 | `--max-textures` | `0` (all) | Stop after this many textures |
 | `--texture PATH` | all | Process only this pack-relative path (for example `assets/mod/textures/block/x.png`). Repeatable |
 | `--only-qwen` | off | Process only the model-driven categories (`item`, `block`, `particle`, `environment`) |
-| `--only-category CATEGORY` | all | Process only one of those categories |
+| `--only-category CATEGORY` | all | Process only that category. Repeat the option to combine several (`--only-category block --only-category item`) |
 | `--compare-expected` | off | Compare each result with the texture of the same path under `--expected-reference-root` |
 | `--min-expected-edge-similarity` | `0.0` | With `--compare-expected`, fail a texture below this edge similarity |
 | `--min-expected-composite-score` | `0.0` | With `--compare-expected`, fail a texture below this composite score |
@@ -109,7 +109,7 @@ Defined in `scripts/purebdcraft_creative.py`.
 | Category | Matched by path segment | Denoise (12-step path) | Default LoRA | Style reference |
 |---|---|---|---|---|
 | `block` | `block` | 0.9 | `minecraft-block-qwen-edit-2511-r16` | none |
-| `item` | `item` | 0.8 | `minecraft-item-qwen-edit-2511-r16` | paired target, if available |
+| `item` | `item` | 0.8 | `minecraft-item-qwen-edit-2511-r16` | none |
 | `particle` | `particle` | 0.5 | workflow default | paired target, if available |
 | `environment` | `environment` | 0.45 | workflow default | paired target, if available |
 | other (generic) | anything else except entity and GUI | 0.65 | workflow default | paired target, if available |
@@ -118,6 +118,10 @@ Defined in `scripts/purebdcraft_creative.py`.
 With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidance is off. Block prompts mirror the
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image
 made the model copy objects from it.
+
+Item icons use no style reference either (it recoloured the icon with the reference's palette). Every item with a
+transparent background is redrawn on a key colour with its own prompt and keyed out by script, exactly like the block
+cutouts described below; UV-sheet and dense-surface exceptions apply to blocks only.
 
 **Blocks with transparency** (`scripts/qwen_cutout_keying.py`):
 

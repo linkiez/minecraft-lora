@@ -198,14 +198,25 @@ def flatten_on_key(frame: Image.Image, key: KeyColour) -> Image.Image:
     return Image.alpha_composite(background, frame.convert("RGBA")).convert("RGB")
 
 
-def cutout_prompt(name: str, key: KeyColour) -> str:
+# Opening sentence per category; it mirrors the caption the category LoRA was trained with.
+CUTOUT_PROMPT_OPENINGS = {
+    "block": "Creatively restyle this Minecraft block cutout named {name} as a polished cartoon game texture.",
+    "item": (
+        "Redesign this Minecraft item texture named {name} in the PureBDCraft visual standard as a polished "
+        "hand-drawn inventory icon with a bold dark contour, clean antialiased curves and controlled cel shading. "
+        "Keep its own colours and materials."
+    ),
+}
+
+
+def cutout_prompt(name: str, key: KeyColour, category: str = "block") -> str:
     """Prompt for a cutout redrawn on a key colour.
 
     The block prompt asks for a surface that fills the frame, which makes the model enlarge a sparse cutout into
     one big object; a cutout must instead keep every shape where the source has it.
     """
     return (
-        f"Creatively restyle this Minecraft block cutout named {name} as a polished cartoon game texture. "
+        f"{CUTOUT_PROMPT_OPENINGS[category].format(name=name)} "
         "Keep every shape exactly where the source has it, at the same size and with the same outline: do not "
         "enlarge, move, merge, add or remove anything, and leave the empty areas empty. Do not add scenery, text, "
         "pixel grids, borders or shadows. "

@@ -351,7 +351,7 @@ def render_keyed_cutout_frame(
             if key is None:
                 break
             tried += (key.name,)
-            prompt = cutout_prompt(relative_path.stem.replace("_", " "), key)
+            prompt = cutout_prompt(relative_path.stem.replace("_", " "), key, texture_category(relative_path))
             rendered = render_frame(flatten_on_key(solid_frame, key), prompt, base_key, attempt_seed)
             extracted = extract_cutout(rendered, solid_frame, key.rgb, size)
             if extracted is not None:
@@ -382,7 +382,9 @@ def render_standard_texture_frames(
     generated_frames: list[Image.Image] = []
     for frame_index, frame in enumerate(frames):
         base_key = f"{relative_path.as_posix()}__frame_{frame_index:04d}"
-        if is_block_texture and is_cutout(frame) and not keeps_source_outline(frame):
+        # Items are always isolated icons; blocks are keyed unless they must keep the exact source outline.
+        is_item = texture_category(relative_path) == "item"
+        if is_cutout(frame) and (is_item or (is_block_texture and not keeps_source_outline(frame))):
             keyed = render_keyed_cutout_frame(
                 frame, relative_path, resolution, render_frame, base_key, seed_key_for(relative_path, frame_index, frame_count)
             )
@@ -421,7 +423,7 @@ def resolve_items(
     discovered: dict[Path, Path],
     requested_paths: list[str],
     only_qwen: bool,
-    only_category: str | None,
+    only_categories: list[str] | None,
     reference_root: Path,
 ) -> list[tuple[Path, Path]]:
     if requested_paths:
@@ -434,8 +436,8 @@ def resolve_items(
         items = sorted(discovered.items())
     if only_qwen:
         items = [(path, source) for path, source in items if texture_category(path) is not None]
-    if only_category:
-        items = [(path, source) for path, source in items if texture_category(path) == only_category]
+    if only_categories:
+        items = [(path, source) for path, source in items if texture_category(path) in only_categories]
     return [(path, source) for path, source in items if not (reference_root / path).is_file()]
 
 

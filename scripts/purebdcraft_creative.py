@@ -65,6 +65,8 @@ STYLE_PROFILES: dict[str, TextureStyleProfile] = {
     ),
     "item": TextureStyleProfile(
         denoise=0.8,
+        # As with blocks, a second style image made the model copy its colours and objects onto the icon.
+        use_style_reference=False,
         prompt_prefix=(
             "Redesign this Minecraft item texture named {name} in the PureBDCraft visual standard "
             "as a polished hand-drawn inventory icon."

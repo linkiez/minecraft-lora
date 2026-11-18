@@ -166,3 +166,23 @@ def test_drawing_that_abandons_the_layout_is_redrawn_on_another_seed(tmp_path: P
 
     assert len(set(seeds)) == 2
     assert result.getpixel((40, 40))[:3] != OBJECT_COLOUR and result.getpixel((2, 2))[3] == 0
+
+
+def test_item_icon_is_keyed_with_the_item_prompt(tmp_path: Path) -> None:
+    write_cutout_source(tmp_path / "source.png")
+    prompts: list[str] = []
+
+    def render(frame: Image.Image, prompt: str, _: str, __: str) -> Image.Image:
+        prompts.append(prompt)
+        return keyed_render(frame)
+
+    output_root = tmp_path / "pack"
+    relative = Path("assets/mod/textures/item/gem.png")
+    process_texture(
+        tmp_path / "source.png", output_root / relative, output_root, tmp_path / "refs",
+        resolution=64, normal_strength=2.0, render_frame=render, overwrite=False,
+    )
+    result = Image.open(output_root / relative).convert("RGBA")
+
+    assert "inventory icon" in prompts[0] and "background is one flat solid" in prompts[0]
+    assert result.getpixel((32, 32))[3] == 255 and result.getpixel((2, 2))[3] == 0
