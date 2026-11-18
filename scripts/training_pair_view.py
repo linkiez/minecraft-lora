@@ -13,6 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 from purebdcraft_creative import prompt_for, texture_category
+from qwen21_renderer import qwen21_prompt
 from qwen_cutout_keying import choose_key_colour, cutout_prompt, flatten_on_key, is_cutout, keeps_source_outline, solidify
 from texture_frames import flatten_on_colour, material_colour
 
@@ -66,3 +67,20 @@ def inference_view(relative_path: Path, control: Image.Image, target: Image.Imag
         control_rgb = flatten_on_colour(control, colour).convert("RGB")
         return TrainingPair(control_rgb, flatten_on_colour(target, colour).convert("RGB"), prompt_for(relative_path))
     return TrainingPair(control.convert("RGB"), target.convert("RGB"), prompt_for(relative_path))
+
+
+def native_alpha_view(relative_path: Path, control: Image.Image, target: Image.Image) -> TrainingPair:
+    """Build the training sample as the Qwen-Image-2.1 batch presents it (RGBA kept end to end).
+
+    Cutouts that draw their own outline go in as RGBA with the transparent-background prompt; other transparent
+    blocks (UV sheets, dense surfaces) are flattened on their material colour first, as ``block_conditioning_frame``
+    does; everything else goes in as is. The caption is the exact prompt ``Qwen21Renderer`` sends.
+    """
+    control, target = control.convert("RGBA"), target.convert("RGBA")
+    is_block = texture_category(relative_path) == "block"
+    own_outline = is_cutout(control) and not (is_block and keeps_source_outline(control))
+    if is_block and not own_outline and control.getchannel("A").getextrema()[0] < 255:
+        colour = material_colour(control)
+        control, target = flatten_on_colour(control, colour), flatten_on_colour(target, colour)
+    transparent = control.getchannel("A").getextrema()[0] < 255
+    return TrainingPair(control, target, qwen21_prompt(relative_path, transparent))

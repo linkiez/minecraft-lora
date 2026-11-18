@@ -13,11 +13,13 @@ from pathlib import Path
 from PIL import Image
 
 from texture_frames import load_texture_metadata, split_animation_frames
-from training_pair_view import inference_view, target_scale
+from training_pair_view import inference_view, native_alpha_view, target_scale
 
 TEXTURE_CATEGORIES = ("item", "block", "entity", "gui", "environment", "particle")
 # Categories the generation batch sends to the model; their samples mirror what the batch sends.
 GENERATED_CATEGORIES = ("item", "block", "environment", "particle")
+# How each model's batch presents a frame, so training samples match generation inputs.
+VIEWS = {"qwen-image-2.1": native_alpha_view, "qwen-image-edit-2511": inference_view}
 
 
 def parse_args() -> argparse.Namespace:
@@ -31,6 +33,10 @@ def parse_args() -> argparse.Namespace:
         default=4.0,
         help="Skip pairs whose reference texture is less than this many times wider than the plain one "
         "(same-resolution or 2x targets are pixel art and teach the model to output square pixels).",
+    )
+    parser.add_argument("--model", choices=tuple(VIEWS), default="qwen-image-2.1", help="Model the LoRA is trained for.")
+    parser.add_argument(
+        "--holdout", type=int, default=0, help="Pairs kept out of training for evaluation, listed in holdout.csv."
     )
     parser.add_argument(
         "--max-frames", type=int, default=4, help="Frames sampled from each animation, evenly spread (0: all)."
@@ -119,7 +125,13 @@ def save_pair(
     target_path.with_suffix(".txt").write_text(caption + "\n", encoding="utf-8")
 
 
-def prepare_row(row: dict[str, str], output_root: Path, min_target_scale: float = 1.0, max_frames: int = 0) -> int:
+def prepare_row(
+    row: dict[str, str],
+    output_root: Path,
+    min_target_scale: float = 1.0,
+    max_frames: int = 0,
+    model: str = "qwen-image-edit-2511",
+) -> int:
     relative_path = Path(row["rel_key"])
     control_path = Path(row["base_path"])
     target_path = Path(row["resource_path"])
@@ -141,7 +153,7 @@ def prepare_row(row: dict[str, str], output_root: Path, min_target_scale: float 
         target = target_frames[min(len(target_frames) - 1, frame_index * len(target_frames) // frame_count)]
         output_relative = relative_path if frame_count == 1 else frame_path(relative_path, frame_index)
         if generated_category:
-            view = inference_view(relative_path, control, target)
+            view = VIEWS[model](relative_path, control, target)
             save_pair(view.control, view.target, output_relative, output_root, view.caption)
         else:
             caption = instruction_for(relative_path, None if frame_count == 1 else frame_index)
@@ -175,30 +187,50 @@ def write_metadata(output_root: Path) -> int:
     return records
 
 
+def _holdout_keys(rows: list[dict[str, str]], count: int) -> set[str]:
+    """A deterministic sample of ``count`` rows, chosen by the hash of their path."""
+    ranked = sorted(rows, key=lambda row: hashlib.sha256(row["rel_key"].encode("utf-8")).hexdigest())
+    return {row["rel_key"] for row in ranked[:count]}
+
+
 def prepare_dataset(
     pairs_csv: Path,
     output_root: Path,
     allowed_categories: set[str] | None = None,
     min_target_scale: float = 1.0,
     max_frames: int = 0,
+    model: str = "qwen-image-edit-2511",
+    holdout: int = 0,
 ) -> tuple[int, int]:
     if output_root.exists():
         raise FileExistsError(f"Refusing to mix an existing dataset: {output_root}")
     output_root.mkdir(parents=True)
-    generated = skipped = 0
     with pairs_csv.open("r", encoding="utf-8", newline="") as source:
-        for row in csv.DictReader(source):
-            if allowed_categories is not None and category_for(Path(row["rel_key"])) not in allowed_categories:
-                skipped += 1
-                continue
-            try:
-                row_count = prepare_row(row, output_root, min_target_scale, max_frames)
-            except (OSError, ValueError):
-                row_count = 0
-            if row_count:
-                generated += row_count
-            else:
-                skipped += 1
+        reader = csv.DictReader(source)
+        fieldnames = list(reader.fieldnames or [])
+        rows = list(reader)
+    skipped = 0
+    if allowed_categories is not None:
+        kept = [row for row in rows if category_for(Path(row["rel_key"])) in allowed_categories]
+        skipped, rows = len(rows) - len(kept), kept
+    held = _holdout_keys(rows, holdout)
+    if held:
+        with (output_root / "holdout.csv").open("w", encoding="utf-8", newline="") as output:
+            writer = csv.DictWriter(output, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(row for row in rows if row["rel_key"] in held)
+    generated = 0
+    for row in rows:
+        if row["rel_key"] in held:
+            continue
+        try:
+            row_count = prepare_row(row, output_root, min_target_scale, max_frames, model)
+        except (OSError, ValueError):
+            row_count = 0
+        if row_count:
+            generated += row_count
+        else:
+            skipped += 1
     metadata_records = write_metadata(output_root)
     if metadata_records != generated:
         raise RuntimeError(f"Generated {generated} pairs but wrote {metadata_records} metadata records")
@@ -208,7 +240,9 @@ def prepare_dataset(
 def main() -> None:
     args = parse_args()
     categories = set(args.category) if args.category else None
-    generated, skipped = prepare_dataset(args.pairs_csv, args.output_root, categories, args.min_target_scale, args.max_frames)
+    generated, skipped = prepare_dataset(
+        args.pairs_csv, args.output_root, categories, args.min_target_scale, args.max_frames, args.model, args.holdout
+    )
     print(f"Qwen edit dataset complete: pairs={generated} skipped={skipped} output={args.output_root}")
 
 

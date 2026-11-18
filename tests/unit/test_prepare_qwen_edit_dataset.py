@@ -188,3 +188,28 @@ def test_prepare_dataset_samples_a_few_frames_of_long_animations(tmp_path: Path)
     names = sorted(path.name for path in (tmp_path / "dataset/target/assets/mod/textures/block").glob("*.png"))
     assert count == 4
     assert names == ["water__frame_0000.png", "water__frame_0008.png", "water__frame_0016.png", "water__frame_0024.png"]
+
+
+def test_prepare_dataset_for_qwen21_keeps_rgba_and_holds_out_pairs(tmp_path: Path) -> None:
+    pairs = tmp_path / "pairs.csv"
+    rows = []
+    for index in range(6):
+        source = tmp_path / f"s{index}.png"
+        target = tmp_path / f"t{index}.png"
+        for path, size in ((source, 16), (target, 64)):
+            frame = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+            unit = size // 16
+            frame.paste((200, 40, 40, 255), (4 * unit, 2 * unit, 12 * unit, 14 * unit))
+            frame.paste((0, 0, 0, 0), (4 * unit, 2 * unit, 8 * unit, 8 * unit))
+            frame.convert("P").save(path) if index == 0 else frame.save(path)
+        rows.append({"rel_key": f"assets/mod/textures/item/gem{index}.png", "base_path": str(source), "resource_path": str(target)})
+    write_pairs(pairs, rows)
+
+    count, _ = prepare_dataset(pairs, tmp_path / "dataset", model="qwen-image-2.1", holdout=2)
+
+    records = [json.loads(line) for line in (tmp_path / "dataset/metadata.jsonl").read_text().splitlines()]
+    held = list(csv.DictReader((tmp_path / "dataset/holdout.csv").open()))
+    assert count == 4 and len(held) == 2
+    assert {row["rel_key"] for row in held}.isdisjoint(Path(r["image_path"]).name for r in records)
+    assert all(Image.open(r["control_path"]).mode == "RGBA" for r in records)
+    assert all("RGBA" in r["caption"] for r in records)

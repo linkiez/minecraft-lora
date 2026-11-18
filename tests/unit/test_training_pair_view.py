@@ -70,3 +70,32 @@ def test_palette_images_with_transparency_are_treated_as_cutouts() -> None:
     view = inference_view(path, cutout(16).convert("P"), cutout(128).convert("P"))
 
     assert view.control.convert("RGB").getpixel((0, 0)) in KEY_COLOURS.values()
+
+
+def test_native_alpha_view_keeps_rgba_cutouts_with_the_qwen21_rgba_prompt() -> None:
+    from qwen21_renderer import qwen21_prompt
+    from training_pair_view import native_alpha_view
+
+    path = Path("assets/mod/textures/item/ruby_tool.png")
+
+    view = native_alpha_view(path, cutout(16), cutout(256))
+
+    assert view.control.mode == "RGBA" and view.control.getpixel((0, 0))[3] == 0
+    assert view.target.mode == "RGBA" and view.target.getpixel((0, 0))[3] == 0
+    assert view.caption == qwen21_prompt(path, transparent=True)
+
+
+def test_native_alpha_view_flattens_dense_blocks_like_the_batch_and_says_opaque() -> None:
+    from qwen21_renderer import qwen21_prompt
+    from training_pair_view import native_alpha_view
+
+    path = Path("assets/mod/textures/block/oak_leaves.png")
+    control = Image.new("RGBA", (16, 16), RED)
+    control.putpixel((3, 3), (0, 0, 0, 0))
+    target = Image.new("RGBA", (128, 128), RED)
+    target.paste((0, 0, 0, 0), (24, 24, 32, 32))
+
+    view = native_alpha_view(path, control, target)
+
+    assert view.control.getpixel((3, 3)) == RED and view.target.getpixel((28, 28)) == RED
+    assert view.caption == qwen21_prompt(path, transparent=False)
