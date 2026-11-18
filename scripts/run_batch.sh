@@ -14,4 +14,6 @@ exec "${PYTHON:-python3}" -u scripts/qwen_resourcepack_batch.py \
     --api-url "${COMFYUI_URL:-http://127.0.0.1:8189}" \
     --resolution 1024 \
     --steps 4 \
+    --lora-strength 1.0 \
+    --category-lora item=minecraft-item-qwen-image-21-r16-step00001400_comfyui.safetensors \
     "$@"
