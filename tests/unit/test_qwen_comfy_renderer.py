@@ -463,3 +463,43 @@ def test_build_workflow_without_cfg_reuses_positive_conditioning_as_negative() -
 
     assert unguided["prompt"]["14"]["inputs"]["negative"] == ["11", 0]
     assert guided["prompt"]["14"]["inputs"]["negative"] == ["12", 0]
+
+
+def test_upscale_model_is_used_only_for_the_listed_categories(tmp_path: Path) -> None:
+    template = {
+        "prompt": {
+            "2": {"inputs": {"strength_model": 1.0}},
+            "7": {"inputs": {"image": "old.png"}},
+            "8": {"inputs": {"image": ["7", 0]}},
+            "9": {"inputs": {"image1": ["8", 0], "prompt": "old"}},
+            "10": {"inputs": {"image1": ["8", 0], "prompt": ""}},
+            "13": {"inputs": {"pixels": ["8", 0]}},
+            "14": {"inputs": {"seed": 0, "steps": 4}},
+            "16": {"inputs": {"filename_prefix": "old"}},
+        }
+    }
+    renderer = ComfyRenderer(
+        "http://example.test", tmp_path, template, steps=4, lora_strength=0.8, category_loras={},
+        upscale_model_name="4xNomos8kDAT.pth", upscale_categories=frozenset({"item"}),
+    )
+    output_path = tmp_path / "output" / "result.png"
+    output_path.parent.mkdir(parents=True)
+    Image.new("RGB", (64, 64), "green").save(output_path)
+    submitted: list[dict] = []
+
+    def request_json(path: str, payload: dict | None = None) -> dict:
+        assert payload is not None
+        submitted.append(payload)
+        return {"prompt_id": "test-prompt"}
+
+    renderer.request_json = request_json
+    def wait_for_history(_: str) -> dict:
+        Image.new("RGB", (64, 64), "green").save(output_path)  # the renderer removes its output after reading
+        return {"outputs": {"16": {"images": [{"filename": "result.png"}]}}}
+
+    renderer.wait_for_history = wait_for_history
+
+    renderer(Image.new("RGB", (8, 8), "red"), "redesign", "assets/mod/textures/item/gem.png")
+    renderer(Image.new("RGB", (8, 8), "red"), "redesign", "assets/mod/textures/block/stone.png")
+
+    assert "18" in submitted[0]["prompt"] and "18" not in submitted[1]["prompt"]

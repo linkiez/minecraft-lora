@@ -16,4 +16,6 @@ exec "${PYTHON:-python3}" -u scripts/qwen_resourcepack_batch.py \
     --speed-lora Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors \
     --category-lora block=minecraft-block-qwen-edit-2511-r16.safetensors \
     --category-lora item=minecraft-item-qwen-edit-2511-r16.safetensors \
+    --upscale-model 4xNomos8kDAT.pth \
+    --upscale-category item \
     "$@"

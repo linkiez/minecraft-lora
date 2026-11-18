@@ -55,6 +55,12 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="Optional ComfyUI upscale model filename from tools/ComfyUI/models/upscale_models.",
     )
+    parser.add_argument(
+        "--upscale-category",
+        action="append",
+        choices=CREATIVE_TEXTURE_CATEGORIES,
+        help="Use --upscale-model only for this category. Repeatable; without it every category is upscaled.",
+    )
     parser.add_argument("--lora-strength", type=float, default=0.8)
     parser.add_argument(
         "--category-lora",
@@ -191,6 +197,7 @@ def main() -> int:
             upscale_model_name,
             style_reference_root,
             args.speed_lora or None,
+            frozenset(args.upscale_category) if args.upscale_category else None,
         )
     )
     discovered = discover_textures(source_root)

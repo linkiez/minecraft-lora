@@ -56,6 +56,7 @@ Generates the pack. Run `python scripts/qwen_resourcepack_batch.py --help` for t
 | `--speed-lora` | none | Step-distillation LoRA in `models/loras/`. Runs without guidance and from full noise |
 | `--workers` | `3` | Textures in flight at once, so CPU work overlaps the GPU |
 | `--upscale-model` | none | Optional upscale model from `tools/ComfyUI/models/upscale_models/` applied to the input |
+| `--upscale-category CATEGORY` | all | Apply `--upscale-model` only to this category. Repeatable. `run_batch.sh` upscales `item` only |
 | `--lora-strength` | `0.8` | Strength of the category LoRA |
 | `--category-lora CATEGORY=FILE` | block and item defaults | Override the LoRA for `item`, `block`, `particle`, or `environment`. Repeatable |
 | `--normal-strength` | `2.0` | Strength of generated normal maps |
@@ -119,7 +120,7 @@ With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidan
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image
 made the model copy objects from it.
 
-Item icons use no style reference either (it recoloured the icon with the reference's palette). Every item with a
+Item icons use no style reference either (it recoloured the icon with the reference's palette). The 16 px icon is first enlarged by `4xNomos8kDAT` (`--upscale-category item`): from the plain pixel grid the model copies square pixels and staircase outlines, even without the LoRA. Icons skip the block refinement (it mixed the blurred source into the drawing as blotches), and an icon whose keying fails takes the source alpha instead of the model's own backdrop. Every item with a
 transparent background is redrawn on a key colour with its own prompt and keyed out by script, exactly like the block
 cutouts described below; UV-sheet and dense-surface exceptions apply to blocks only.
 

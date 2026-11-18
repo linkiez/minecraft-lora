@@ -174,6 +174,7 @@ class ComfyRenderer:
         upscale_model_name: str | None = None,
         style_reference_root: Path | None = None,
         speed_lora_name: str | None = None,
+        upscale_categories: frozenset[str] | None = None,
     ) -> None:
         self.api_url = api_url.rstrip("/")
         self.input_root = comfy_root / "input" / "resourcepack_batch"
@@ -182,6 +183,8 @@ class ComfyRenderer:
         self.steps = steps
         self.lora_strength = lora_strength
         self.upscale_model_name = upscale_model_name
+        # None upscales every category; otherwise only these (16 px icons need a smooth input, blocks do not).
+        self.upscale_categories = upscale_categories
         self.speed_lora_name = speed_lora_name
         self.creative_strategy = PureBDCraftCreativeStrategy(style_reference_root, category_loras)
         self.input_root.mkdir(parents=True, exist_ok=True)
@@ -260,7 +263,9 @@ class ComfyRenderer:
                 # copy of the source), so they always sample from full noise.
                 1.0 if self.speed_lora_name else plan.denoise,
                 plan.lora_name,
-                self.upscale_model_name,
+                self.upscale_model_name
+                if self.upscale_categories is None or plan.category in self.upscale_categories
+                else None,
                 style_input_name if style_reference is not None else None,
                 latent_size_for(frame.size),
                 plan.negative_prompt,

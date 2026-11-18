@@ -364,7 +364,9 @@ def render_keyed_cutout_frame(
         if best is None or leaves_source_layout(best[2], solid_frame):
             continue
         _, rgb, alpha = best
-        refined = refine_block_definition(rgb, frame, resolution, animated=False)
+        # The block refinement mixes the blurred source into the drawing; on an icon that only adds blotches.
+        is_item = texture_category(relative_path) == "item"
+        refined = rgb.convert("RGBA") if is_item else refine_block_definition(rgb, frame, resolution, animated=False)
         opacity = np.asarray(alpha, dtype=np.float32) * source_opacity(frame, size)
         refined.putalpha(Image.fromarray(np.rint(opacity).astype(np.uint8), mode="L"))
         return refined
@@ -397,11 +399,17 @@ def render_standard_texture_frames(
             base_key,
             seed_key_for(relative_path, frame_index, frame_count),
         )
+        size = target_size(frame.size, resolution)
+        rendered_rgb = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
         if is_block_texture:
             # Blocks keep the full rendered surface and take their silhouette from the source alpha.
-            size = target_size(frame.size, resolution)
-            rendered_rgb = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
             generated_frames.append(compose_block_frame(rendered_rgb, frame, resolution, animated=frame_count > 1))
+            continue
+        if is_item and is_cutout(frame):
+            # The model paints its own backdrop (often a fake checkerboard); the source alpha decides the outline.
+            icon = rendered_rgb.convert("RGBA")
+            icon.putalpha(upscaled_source_alpha(frame, size))
+            generated_frames.append(cleanup_transparent_rgb(icon))
             continue
         has_alpha = "A" in frame.getbands() and frame.convert("RGBA").getchannel("A").getextrema() != (255, 255)
         generated_frames.append(

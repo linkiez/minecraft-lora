@@ -186,3 +186,24 @@ def test_item_icon_is_keyed_with_the_item_prompt(tmp_path: Path) -> None:
 
     assert "inventory icon" in prompts[0] and "background is one flat solid" in prompts[0]
     assert result.getpixel((32, 32))[3] == 255 and result.getpixel((2, 2))[3] == 0
+
+
+def test_item_whose_keying_fails_keeps_the_source_alpha(tmp_path: Path) -> None:
+    write_cutout_source(tmp_path / "source.png")
+    keys = set(KEY_COLOURS.values())
+
+    def render(frame: Image.Image, _: str, __: str, ___: str) -> Image.Image:
+        corner = frame.convert("RGB").getpixel((0, 0))
+        if corner in keys:  # nothing can be keyed
+            return Image.new("RGB", (64, 64), corner)
+        return Image.new("RGB", (64, 64), (20, 200, 60))  # the model paints its own opaque backdrop
+
+    output_root = tmp_path / "pack"
+    relative = Path("assets/mod/textures/item/gem.png")
+    process_texture(
+        tmp_path / "source.png", output_root / relative, output_root, tmp_path / "refs",
+        resolution=64, normal_strength=2.0, render_frame=render, overwrite=False,
+    )
+    result = Image.open(output_root / relative).convert("RGBA")
+
+    assert result.getpixel((40, 40))[3] == 255 and result.getpixel((2, 2))[3] == 0
