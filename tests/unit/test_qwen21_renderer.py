@@ -6,7 +6,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from qwen21_renderer import Qwen21Renderer, build_qwen21_workflow, qwen21_prompt
+from qwen21_renderer import Qwen21Renderer, build_qwen21_workflow, qwen21_prompt, with_style_lora
 
 TEMPLATE = json.loads((Path(__file__).resolve().parents[2] / "configs/qwen_image_2_1_edit.json").read_text())
 
@@ -57,3 +57,16 @@ def test_renderer_sends_rgba_and_builds_its_prompt_from_the_texture_path(tmp_pat
     assert result.mode == "RGBA"
     assert "gem" in sent[0]["prompt"]["8"]["inputs"]["prompt"] and "RGBA" in sent[0]["prompt"]["8"]["inputs"]["prompt"]
     assert not output.exists()
+
+
+def test_style_lora_is_chained_after_the_speed_lora() -> None:
+    template = json.loads(Path("configs/qwen_image_2_1_edit.json").read_text(encoding="utf-8"))
+
+    workflow = with_style_lora(template, "minecraft-item.safetensors", 0.8)
+
+    nodes = workflow["prompt"]
+    style = next(node for node in nodes.values() if node["inputs"].get("lora_name") == "minecraft-item.safetensors")
+    style_id = next(key for key, node in nodes.items() if node is style)
+    assert style["inputs"]["model"] == ["2", 0] and style["inputs"]["strength_model"] == 0.8
+    assert nodes["3"]["inputs"]["model"] == [style_id, 0]
+    assert "lora_name" not in template["prompt"]["3"]["inputs"] and template["prompt"]["3"]["inputs"]["model"] == ["2", 0]

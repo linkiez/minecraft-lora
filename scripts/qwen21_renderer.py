@@ -17,6 +17,7 @@ from purebdcraft_creative import deterministic_seed, texture_category
 from qwen_comfy_renderer import ComfyRenderer
 
 INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
+CACHE_NODE, STYLE_LORA_NODE = "3", "30"
 INPUT_SUBFOLDER = "resourcepack_batch"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
 CATEGORY_BODIES = {
@@ -62,6 +63,34 @@ def build_qwen21_workflow(template: dict, input_name: str, prompt: str, output_p
     nodes[SAMPLER_NODE]["inputs"]["seed"] = seed
     nodes[SAMPLER_NODE]["inputs"]["steps"] = steps
     nodes[SAVE_NODE]["inputs"]["filename_prefix"] = output_prefix
+    return workflow
+
+
+def with_style_lora(template: dict, lora_name: str, strength: float) -> dict:
+    """Copy of the template with a style LoRA chained between the speed LoRA and the model cache.
+
+    Parameters
+    ----------
+    template : dict
+        Qwen-Image-2.1 workflow (``configs/qwen_image_2_1_edit.json``).
+    lora_name : str
+        LoRA file name inside ComfyUI's ``models/loras``.
+    strength : float
+        Model strength of the style LoRA.
+
+    Returns
+    -------
+    dict
+        A new workflow; the template is left untouched.
+    """
+    workflow = copy.deepcopy(template)
+    nodes = workflow["prompt"]
+    style_id = STYLE_LORA_NODE
+    nodes[style_id] = {
+        "class_type": "LoraLoaderModelOnly",
+        "inputs": {"model": nodes[CACHE_NODE]["inputs"]["model"], "lora_name": lora_name, "strength_model": strength},
+    }
+    nodes[CACHE_NODE]["inputs"]["model"] = [style_id, 0]
     return workflow
 
 
