@@ -54,11 +54,15 @@ CATEGORY_BODIES = {
 }
 
 
-def qwen21_prompt(relative_path: Path, transparent: bool) -> str:
-    """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on."""
+def qwen21_prompt(relative_path: Path, transparent: bool, bodies: dict[str, str] | None = None) -> str:
+    """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on.
+
+    ``bodies`` overrides ``CATEGORY_BODIES`` for some categories (prompt tuning); ``{name}`` is the texture name.
+    """
     name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
     category = "entity" if is_entity_texture(relative_path) else texture_category(relative_path) or ""
-    body = CATEGORY_BODIES.get(category, CATEGORY_BODIES["block"]).format(name=name)
+    chosen = {**CATEGORY_BODIES, **(bodies or {})}
+    body = chosen.get(category, chosen["block"]).format(name=name)
     if category == "entity":
         return f"{body} {NO_PIXEL_ART}"
     if transparent:
@@ -113,7 +117,8 @@ class Qwen21Renderer:
     """Renders one frame; returns the model's RGBA drawing.
 
     The prompt argument is ignored: the instruction is built from the texture path in ``frame_key`` so every path
-    of the processing pipeline sends the same Qwen-Image-2.1 wording. ``style_loras`` maps a texture category to the
+    of the processing pipeline sends the same Qwen-Image-2.1 wording (``prompt_bodies`` overrides a category's body for
+    prompt tuning). ``style_loras`` maps a texture category to the
     style LoRA chained for it (see ``with_style_lora``); categories without one render zero-shot.
     """
 
@@ -125,6 +130,7 @@ class Qwen21Renderer:
         steps: int = 4,
         style_loras: dict[str, str] | None = None,
         style_strength: float = 1.0,
+        prompt_bodies: dict[str, str] | None = None,
     ) -> None:
         self.client = ComfyRenderer(api_url, comfy_root, {"prompt": {}}, steps=steps, lora_strength=0.0, category_loras={})
         self.comfy_root = comfy_root
@@ -134,6 +140,7 @@ class Qwen21Renderer:
             for category, lora_name in (style_loras or {}).items()
         }
         self.steps = steps
+        self.prompt_bodies = prompt_bodies
         (comfy_root / "input" / INPUT_SUBFOLDER).mkdir(parents=True, exist_ok=True)
 
     def wait_until_ready(self) -> None:
@@ -151,7 +158,7 @@ class Qwen21Renderer:
             workflow = build_qwen21_workflow(
                 self.category_templates.get(texture_category(relative_path) or "", self.template),
                 f"{INPUT_SUBFOLDER}/{name}",
-                qwen21_prompt(relative_path, transparent),
+                qwen21_prompt(relative_path, transparent, self.prompt_bodies),
                 f"{INPUT_SUBFOLDER}/{name[:-4]}",
                 deterministic_seed(seed_key or frame_key),
                 self.steps,

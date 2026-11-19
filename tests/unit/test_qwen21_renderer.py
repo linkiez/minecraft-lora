@@ -117,3 +117,13 @@ def test_entity_prompt_describes_a_uv_atlas_not_a_seamless_tile() -> None:
     prompt = qwen21_prompt(Path("assets/minecraft/textures/entity/cat/red.png"), transparent=False)
 
     assert "UV" in prompt and "red" in prompt and "seamless" not in prompt
+
+
+def test_prompt_body_can_be_overridden_per_category() -> None:
+    bodies = {"item": "Paint <image1>, the {name}, in watercolour."}
+
+    prompt = qwen21_prompt(Path("assets/mod/textures/item/ruby_sword.png"), transparent=True, bodies=bodies)
+    block = qwen21_prompt(Path("assets/mod/textures/block/stone.png"), transparent=False, bodies=bodies)
+
+    assert "watercolour" in prompt and "ruby sword" in prompt
+    assert "watercolour" not in block and "PureBDCraft" in block
