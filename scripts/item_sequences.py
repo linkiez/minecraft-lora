@@ -9,7 +9,7 @@ other colours and stay independent.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, Executor, Future, wait
 from pathlib import Path
@@ -26,6 +26,8 @@ PALETTE_TOLERANCE = 24
 # Measured on mod items: frames of one sequence cover 1.0, different numbered items 0.9 or less.
 MIN_PALETTE_COVERAGE = 0.95
 CHUNK = 4096
+# Paths submitted to the executor at once: enough to keep every worker and the GPU queue busy.
+IN_FLIGHT = 8
 
 
 def _visible_colours(path: Path) -> np.ndarray:
@@ -81,26 +83,31 @@ def run_after_anchors(
     paths: Iterable[Path],
     anchors: dict[Path, Path],
     run: Callable[[Path], bool],
+    in_flight: int = IN_FLIGHT,
 ) -> Iterator[tuple[Path, Future[bool]]]:
     """Run every path on the executor, starting a sequence member only once its anchor has finished.
 
-    Members whose anchor is not among ``paths`` (already generated) start at once. Yields each path with its
-    finished future, in completion order.
+    At most ``in_flight`` paths are submitted at a time, so a member released by its anchor goes ahead of the
+    textures still waiting instead of behind the whole batch. Members whose anchor is not among ``paths`` (already
+    generated) are ready at once. Yields each path with its finished future, in completion order.
     """
     paths = list(paths)
     queued = set(paths)
     waiting: dict[Path, list[Path]] = defaultdict(list)
-    futures: dict[Future[bool], Path] = {}
+    ready: deque[Path] = deque()
     for path in paths:
         anchor = anchors.get(path)
         if anchor is not None and anchor in queued and anchor != path:
             waiting[anchor].append(path)
         else:
+            ready.append(path)
+    futures: dict[Future[bool], Path] = {}
+    while ready or futures:
+        while ready and len(futures) < max(1, in_flight):
+            path = ready.popleft()
             futures[executor.submit(run, path)] = path
-    while futures:
         done, _ = wait(futures, return_when=FIRST_COMPLETED)
         for future in done:
             path = futures.pop(future)
-            for member in waiting.pop(path, []):
-                futures[executor.submit(run, member)] = member
+            ready.extendleft(reversed(waiting.pop(path, [])))
             yield path, future

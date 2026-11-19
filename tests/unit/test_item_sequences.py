@@ -73,3 +73,18 @@ def test_animated_items_are_not_sequenced(tmp_path: Path) -> None:
     Path(f"{sources[Path(f'{ITEM}/bow_pulling_0.png')]}.mcmeta").write_text("{}")
 
     assert sequence_anchors(sources) == {}
+
+
+def test_a_released_frame_runs_before_textures_still_waiting() -> None:
+    anchor, member = Path("a_0.png"), Path("a_1.png")
+    others = [Path(f"z{index}.png") for index in range(4)]
+    order: list[Path] = []
+
+    def run(path: Path) -> bool:
+        order.append(path)
+        return True
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        list(run_after_anchors(executor, [anchor, member, *others], {member: anchor}, run, in_flight=1))
+
+    assert order[:2] == [anchor, member]

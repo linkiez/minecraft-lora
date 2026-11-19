@@ -267,7 +267,7 @@ def main() -> int:
         # another is being post-processed on the CPU; the GPU no longer idles between textures.
         executor = ThreadPoolExecutor(max_workers=max(1, args.workers))
         try:
-            finished = run_after_anchors(executor, sources, anchors, run_item)
+            finished = run_after_anchors(executor, sources, anchors, run_item, in_flight=2 * max(1, args.workers))
             for index, (relative_path, future) in enumerate(finished, start=1):
                 try:
                     changed = future.result()
