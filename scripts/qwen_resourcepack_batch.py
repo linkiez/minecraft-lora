@@ -92,8 +92,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--only-category",
         action="append",
-        choices=CREATIVE_TEXTURE_CATEGORIES,
-        help="Process only this creative category (item, block, particle, environment). Repeat to combine several.",
+        choices=(*CREATIVE_TEXTURE_CATEGORIES, "entity"),
+        help=(
+            "Process only this category (item, block, particle, environment, entity). Repeat to combine several. "
+            "Entity atlases are redrawn only with Qwen-Image-2.1; otherwise they are vectorised."
+        ),
     )
     parser.add_argument(
         "--compare-expected",

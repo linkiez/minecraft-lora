@@ -111,3 +111,9 @@ def test_item_prompt_asks_for_an_empty_margin_around_the_icon() -> None:
 
     assert "empty transparent margin on every side" in prompt and "nothing touches the edges" in prompt
     assert "position, size" not in prompt
+
+
+def test_entity_prompt_describes_a_uv_atlas_not_a_seamless_tile() -> None:
+    prompt = qwen21_prompt(Path("assets/minecraft/textures/entity/cat/red.png"), transparent=False)
+
+    assert "UV" in prompt and "red" in prompt and "seamless" not in prompt

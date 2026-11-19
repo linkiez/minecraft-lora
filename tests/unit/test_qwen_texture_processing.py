@@ -424,3 +424,14 @@ def test_item_sequence_frames_share_one_seed() -> None:
     first = seed_key_for(Path("assets/mod/textures/item/bow_pulling_0.png"), 0, 1)
 
     assert first == seed_key_for(Path("assets/mod/textures/item/bow_pulling_2.png"), 0, 1)
+
+
+def test_resolve_items_selects_entities_by_category(tmp_path: Path) -> None:
+    discovered = {
+        Path("assets/mod/textures/entity/cat/red.png"): tmp_path / "red.png",
+        Path("assets/mod/textures/item/gem.png"): tmp_path / "gem.png",
+    }
+
+    items = resolve_items(discovered, [], False, ["entity"], tmp_path / "refs")
+
+    assert [path for path, _ in items] == [Path("assets/mod/textures/entity/cat/red.png")]

@@ -63,7 +63,7 @@ Generates the pack. Run `python scripts/qwen_resourcepack_batch.py --help` for t
 | `--max-textures` | `0` (all) | Stop after this many textures |
 | `--texture PATH` | all | Process only this pack-relative path (for example `assets/mod/textures/block/x.png`). Repeatable |
 | `--only-qwen` | off | Process only the model-driven categories (`item`, `block`, `particle`, `environment`) |
-| `--only-category CATEGORY` | all | Process only that category. Repeat the option to combine several (`--only-category block --only-category item`) |
+| `--only-category CATEGORY` | all | Process only that category (`item`, `block`, `particle`, `environment`, `entity`). Repeat the option to combine several (`--only-category block --only-category item`) |
 | `--compare-expected` | off | Compare each result with the texture of the same path under `--expected-reference-root` |
 | `--min-expected-edge-similarity` | `0.0` | With `--compare-expected`, fail a texture below this edge similarity |
 | `--min-expected-composite-score` | `0.0` | With `--compare-expected`, fail a texture below this composite score |
@@ -114,7 +114,7 @@ Defined in `scripts/purebdcraft_creative.py`.
 | `particle` | `particle` | 0.5 | workflow default | paired target, if available |
 | `environment` | `environment` | 0.45 | workflow default | paired target, if available |
 | other (generic) | anything else except entity and GUI | 0.65 | workflow default | paired target, if available |
-| `entity`, `gui` | `entity`, `gui` | not sent to the model | none | none |
+| `entity`, `gui` | `entity`, `gui` | not sent to the model (entity: redrawn with Qwen-Image-2.1, see `scripts/entity_rendering.py`) | none | none |
 
 With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidance is off. Block prompts mirror the
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image

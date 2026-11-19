@@ -152,7 +152,7 @@ scripts/run_batch.sh                       # all missing textures, 1024 px, 4 st
 Common variations:
 
 ```bash
-scripts/run_batch.sh --only-category block               # one category (block, item, particle, environment)
+scripts/run_batch.sh --only-category block               # one category (block, item, particle, environment, entity)
 scripts/run_batch.sh --only-category block --only-category item   # several categories in one run
 scripts/run_batch.sh --max-textures 10 --output-root output/test    # a quick trial in a separate folder
 scripts/run_batch.sh --texture assets/mod/textures/block/gem.png --overwrite   # one texture, regenerate it
@@ -178,7 +178,7 @@ python scripts/qwen_resourcepack_batch.py \
 | `block` | Restyled as a flat, tileable face texture. Cutouts keep the outline the model drew; UV sheets and dense surfaces keep the source outline. Animated blocks reuse one render for all frames. |
 | `item` | Restyled as a cartoon icon; the outline is the one the model drew, not the source's. |
 | `particle`, `environment`, other | Restyled with the category prompt; cutouts keep the outline the model drew. |
-| `entity` | Not sent to the model: colours are quantised and the texture is upscaled so UV islands stay intact. PBR maps are generated. |
+| `entity` | With Qwen-Image-2.1 the UV atlas is redrawn: the islands are extended into the gaps so the model sees no edges to outline, the drawing is cut with the source alpha enlarged without interpolation, and its colours are anchored to the source. With the 2511 model it is only vectorised (quantised colours, upscaled). PBR maps are generated. |
 | `gui` | Same structural upscale, without PBR maps. |
 
 **Speed and resuming.** With the Lightning LoRA one render takes about 8 seconds on an RTX 4090, and `--workers`
@@ -257,7 +257,7 @@ python scripts/compare_expected_result.py --relative-path assets/minecraft/textu
 ## Known limitations
 
 - Generation quality depends on the LoRAs and on how many reference-pack pairs you train on.
-- Animated entity and GUI textures are upscaled, not restyled.
+- GUI textures are upscaled, not restyled; entity atlases are restyled only with Qwen-Image-2.1, and fine details (faces) can be simplified or stay pixelated.
 - Only Linux with an NVIDIA GPU has been exercised.
 - Items and particles that are animated are still rendered frame by frame (with a shared seed), so subtle flicker is
   possible.

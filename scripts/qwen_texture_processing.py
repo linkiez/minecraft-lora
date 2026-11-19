@@ -25,7 +25,13 @@ from qwen_cutout_keying import (
     is_cutout,
     keeps_source_outline,
 )
-from qwen_structural_processing import is_valid_image, load_source_image, upscale_structural_texture_if_needed
+from entity_rendering import render_entity_frame
+from qwen_structural_processing import (
+    is_entity_texture,
+    is_valid_image,
+    load_source_image,
+    upscale_structural_texture_if_needed,
+)
 from remove_connected_background import connected_background_mask
 from block_refinement import (
     cleanup_transparent_rgb,
@@ -281,6 +287,11 @@ def is_consistency_anchored_animated_block_texture(relative_path: Path, frames: 
     return texture_category(relative_path) == "block" and len(frames) > 1
 
 
+def selection_category(relative_path: Path) -> str | None:
+    """Category used by ``--only-category``: the creative category, or ``entity`` for entity atlases."""
+    return "entity" if is_entity_texture(relative_path) else texture_category(relative_path)
+
+
 def resolve_items(
     discovered: dict[Path, Path],
     requested_paths: list[str],
@@ -299,7 +310,7 @@ def resolve_items(
     if only_qwen:
         items = [(path, source) for path, source in items if texture_category(path) is not None]
     if only_categories:
-        items = [(path, source) for path, source in items if texture_category(path) in only_categories]
+        items = [(path, source) for path, source in items if selection_category(path) in only_categories]
     return [(path, source) for path, source in items if not (reference_root / path).is_file()]
 
 
@@ -315,7 +326,9 @@ def process_texture(
     native_alpha: bool = False,
 ) -> bool:
     relative_path = output_path.relative_to(output_root)
-    structural_result = upscale_structural_texture_if_needed(
+    # With a model that keeps the atlas layout, entities are redrawn; otherwise they are only vectorised.
+    entity = native_alpha and is_entity_texture(relative_path)
+    structural_result = None if entity else upscale_structural_texture_if_needed(
         relative_path,
         source_path,
         output_path,
@@ -336,7 +349,19 @@ def process_texture(
     _, _, columns, rows = animation_grid(source, metadata)
     frames = split_animation_frames(source, metadata)
     frame_count = len(frames)
-    if is_consistency_anchored_animated_block_texture(relative_path, frames):
+    if entity:
+        generated_frames = [
+            render_entity_frame(
+                frame,
+                resolution,
+                render_frame,
+                f"{relative_path.as_posix()}__frame_{index:04d}",
+                seed_key_for(relative_path, index, frame_count),
+                animated=frame_count > 1,
+            )
+            for index, frame in enumerate(frames)
+        ]
+    elif is_consistency_anchored_animated_block_texture(relative_path, frames):
         generated_frames = render_consistent_animated_block_frames(frames, relative_path, resolution, render_frame)
     else:
         generated_frames = render_standard_texture_frames(

@@ -15,6 +15,7 @@ from PIL import Image
 
 from purebdcraft_creative import deterministic_seed, texture_category
 from qwen_comfy_renderer import ComfyRenderer
+from qwen_structural_processing import is_entity_texture
 
 INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
 CACHE_NODE, STYLE_LORA_NODE = "3", "30"
@@ -38,6 +39,14 @@ CATEGORY_BODIES = {
         "Redesign <image1>, the Minecraft particle sprite named {name}, as a clean hand-drawn cartoon effect sprite "
         "in the PureBDCraft style. Keep the same shape, colours, position and size."
     ),
+    "entity": (
+        # The atlas arrives opaque (islands extended into the gaps), so the model sees surfaces, not objects to outline.
+        "Repaint <image1>, the Minecraft entity texture atlas (UV map) named {name}, as a high-resolution "
+        "hand-painted cartoon game texture in the PureBDCraft style: smooth shapes, clean antialiased lines, soft cel "
+        "shading. It is a flat UV layout, not a picture of the creature: keep every region exactly where it is, with "
+        "the same size, colours and the face details inside it, and paint each one as a surface (fur, skin, wood, "
+        "metal). Keep exactly the same colours and materials as <image1>: do not change any hue."
+    ),
     "environment": (
         "Redesign <image1>, the Minecraft environment texture named {name}, as a polished hand-drawn cartoon game "
         "texture in the PureBDCraft style, keeping its layout, colours and orientation."
@@ -48,7 +57,10 @@ CATEGORY_BODIES = {
 def qwen21_prompt(relative_path: Path, transparent: bool) -> str:
     """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on."""
     name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
-    body = CATEGORY_BODIES.get(texture_category(relative_path) or "", CATEGORY_BODIES["block"]).format(name=name)
+    category = "entity" if is_entity_texture(relative_path) else texture_category(relative_path) or ""
+    body = CATEGORY_BODIES.get(category, CATEGORY_BODIES["block"]).format(name=name)
+    if category == "entity":
+        return f"{body} {NO_PIXEL_ART}"
     if transparent:
         return (
             f"This is an RGBA image with transparency. {body} {NO_PIXEL_ART} "
