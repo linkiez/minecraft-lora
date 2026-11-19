@@ -241,8 +241,9 @@ use the source outline.
 
 **Variants of one block look different.** Near-identical variants (sides, on/off states, levels) are harmonised at
 the end of the batch so they share one drawing; see [Configuration](configuration.md). Growth stages differ too much
-for that and only share the render seed, so their style can still vary from stage to stage. If a specific texture still fails, regenerate it with
-`--overwrite`.
+for that and only share the render seed, so their style can still vary from stage to stage. Item sequences
+(`bow_pulling_0` to `_2`) are drawn with the first frame as a style reference. If a specific texture still fails,
+regenerate it with `--overwrite`; regenerate a whole item sequence together so its frames match.
 
 **Compare against known-good textures.** To measure how close generated textures are to an expected pack, point
 `--expected-reference-root` at that pack and add `--compare-expected`; each generated texture then gets an

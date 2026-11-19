@@ -67,7 +67,8 @@ def texture_family_name(relative_path: Path) -> str:
 
 def seed_key_for(relative_path: Path, frame_index: int, frame_count: int) -> str:
     family_name = texture_family_name(relative_path)
-    if texture_category(relative_path) == "block" and family_name != relative_path.stem:
+    # Variants of a block and frames of an item sequence (bow_pulling_0..2) share one seed.
+    if texture_category(relative_path) in ("block", "item") and family_name != relative_path.stem:
         return relative_path.with_name(family_name).as_posix()
     if frame_count > 1:
         # One seed per animation keeps independently rendered frames as close to each other as possible.

@@ -418,3 +418,9 @@ def test_resolve_items_accepts_several_categories(tmp_path: Path) -> None:
     items = resolve_items(discovered, [], False, ["block", "item"], tmp_path / "refs")
 
     assert [path.parts[3] for path, _ in items] == ["block", "item"]
+
+
+def test_item_sequence_frames_share_one_seed() -> None:
+    first = seed_key_for(Path("assets/mod/textures/item/bow_pulling_0.png"), 0, 1)
+
+    assert first == seed_key_for(Path("assets/mod/textures/item/bow_pulling_2.png"), 0, 1)

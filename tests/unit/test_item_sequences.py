@@ -1,0 +1,75 @@
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+from item_sequences import run_after_anchors, sequence_anchors
+
+ITEM = "assets/mod/textures/item"
+
+
+def bow(tmp_path: Path, name: str, string_x: int, colour=(120, 80, 30, 255)) -> Path:
+    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for y in range(2, 14):
+        image.putpixel((4, y), colour)
+        image.putpixel((5, y), colour)
+    for y in range(3, 13):
+        image.putpixel((string_x, y), (220, 220, 220, 255))
+    path = tmp_path / f"{name}.png"
+    image.save(path)
+    return path
+
+
+def test_later_frames_of_an_item_sequence_point_to_the_first_one(tmp_path: Path) -> None:
+    sources = {Path(f"{ITEM}/bow_pulling_{index}.png"): bow(tmp_path, f"p{index}", 8 + index) for index in range(3)}
+
+    anchors = sequence_anchors(sources)
+
+    first = Path(f"{ITEM}/bow_pulling_0.png")
+    assert anchors == {Path(f"{ITEM}/bow_pulling_1.png"): first, Path(f"{ITEM}/bow_pulling_2.png"): first}
+
+
+def test_numbered_items_that_look_different_are_not_a_sequence(tmp_path: Path) -> None:
+    sources = {
+        Path(f"{ITEM}/disc_1.png"): bow(tmp_path, "d1", 8),
+        Path(f"{ITEM}/disc_2.png"): bow(tmp_path, "d2", 8, colour=(30, 60, 200, 255)),
+    }
+
+    assert sequence_anchors(sources) == {}
+
+
+def test_only_item_textures_are_sequenced(tmp_path: Path) -> None:
+    sources = {Path(f"assets/mod/textures/block/lamp_{index}.png"): bow(tmp_path, f"l{index}", 8) for index in range(2)}
+
+    assert sequence_anchors(sources) == {}
+
+
+def test_a_frame_starts_only_after_its_anchor_finished() -> None:
+    first, second, other = Path("a_0.png"), Path("a_1.png"), Path("b.png")
+    finished: set[Path] = set()
+    started_after_anchor: dict[Path, bool] = {}
+    lock = threading.Lock()
+
+    def run(path: Path) -> bool:
+        with lock:
+            started_after_anchor[path] = first in finished
+        with lock:
+            finished.add(path)
+        return True
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        done = [path for path, future in run_after_anchors(executor, [second, other, first], {second: first}, run)]
+
+    assert sorted(done) == sorted([first, second, other])
+    assert started_after_anchor[second] is True
+
+
+def test_animated_items_are_not_sequenced(tmp_path: Path) -> None:
+    sources = {Path(f"{ITEM}/bow_pulling_{index}.png"): bow(tmp_path, f"a{index}", 8 + index) for index in range(2)}
+    Path(f"{sources[Path(f'{ITEM}/bow_pulling_0.png')]}.mcmeta").write_text("{}")
+
+    assert sequence_anchors(sources) == {}

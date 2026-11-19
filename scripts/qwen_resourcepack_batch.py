@@ -6,13 +6,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from contextlib import contextmanager
 from pathlib import Path
+
+from PIL import Image
 
 from compare_expected_result import compare_expected_to_result
 from purebdcraft_creative import CREATIVE_TEXTURE_CATEGORIES, DEFAULT_CATEGORY_LORAS, parse_category_loras
 from harmonise_variants import harmonise_pack
+from item_sequences import run_after_anchors, sequence_anchors
 from qwen_comfy_renderer import ComfyRenderer, LazyRenderer, resolve_upscale_model_name
 from qwen21_renderer import Qwen21Renderer
 from qwen_texture_processing import process_texture, resolve_items
@@ -228,16 +232,24 @@ def main() -> int:
         copy_pack_icon(source_root, output_root)
 
         generated = skipped = failed = 0
+        sources = dict(items)
+        # Later frames of an item sequence are drawn after the first one, which they see as a style reference.
+        anchors = sequence_anchors(discovered) if native_alpha else {}
 
-        def run_item(relative_path: Path, source_path: Path) -> bool:
+        def run_item(relative_path: Path) -> bool:
+            render_frame = renderer
+            anchor_output = output_root / anchors[relative_path] if relative_path in anchors else None
+            if anchor_output is not None and anchor_output.is_file():
+                with Image.open(anchor_output) as anchor_image:
+                    render_frame = partial(renderer, reference=anchor_image.convert("RGBA"))
             changed = process_texture(
-                source_path,
+                sources[relative_path],
                 output_root / relative_path,
                 output_root,
                 reference_root,
                 args.resolution,
                 args.normal_strength,
-                renderer,
+                render_frame,
                 args.overwrite,
                 native_alpha,
             )
@@ -255,9 +267,8 @@ def main() -> int:
         # another is being post-processed on the CPU; the GPU no longer idles between textures.
         executor = ThreadPoolExecutor(max_workers=max(1, args.workers))
         try:
-            futures = {executor.submit(run_item, path, source): path for path, source in items}
-            for index, future in enumerate(as_completed(futures), start=1):
-                relative_path = futures[future]
+            finished = run_after_anchors(executor, sources, anchors, run_item)
+            for index, (relative_path, future) in enumerate(finished, start=1):
                 try:
                     changed = future.result()
                     generated += int(changed)
