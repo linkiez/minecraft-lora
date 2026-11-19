@@ -36,10 +36,10 @@ CATEGORY_BODIES = {
         "smooth outlines instead of the square pixels of the low-resolution original."
     ),
     "particle": (
-        # Tuned against a plain "cartoon effect sprite" wording, which kept the stair-stepped edges of the source.
-        "Redraw <image1>, the Minecraft particle sprite named {name}, as a crisp vector-style cartoon effect sprite: "
-        "perfectly smooth curves and straight lines instead of pixel steps, flat bright colours with a soft "
-        "highlight, no outline unless <image1> has one. Keep the same shape, colours, position and size."
+        # Chosen by the user in tuning: the plain wording added a dark outline and kept the stair-stepped edges.
+        "Redesign <image1>, the Minecraft particle sprite named {name}, as a clean hand-drawn cartoon effect sprite "
+        "in the PureBDCraft style: smooth antialiased curves, soft edges and a gentle glow, no dark outline and no "
+        "stair-stepped pixel edges. Keep the same shape, colours, position and size."
     ),
     "atlas": (
         # The atlas arrives opaque (islands extended into the gaps), so the model sees surfaces, not objects to outline.
