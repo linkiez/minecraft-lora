@@ -18,8 +18,15 @@ from qwen_comfy_renderer import ComfyRenderer
 
 INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
 CACHE_NODE, STYLE_LORA_NODE = "3", "30"
+REFERENCE_LOAD_NODE, REFERENCE_ALPHA_NODE = "40", "41"
 INPUT_SUBFOLDER = "resourcepack_batch"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
+# Later frames of an item sequence see the first frame's drawing; they keep their own pose and copy its look.
+SEQUENCE_REFERENCE = (
+    "<image2> is the same item in another state, already redrawn: draw <image1> with exactly the same style, "
+    "colours, materials, outline thickness and shading, so both look like frames of one animation, but keep the "
+    "pose and details of <image1>."
+)
 CATEGORY_BODIES = {
     "item": (
         "Redesign <image1>, the Minecraft item icon named {name}, as a polished hand-drawn cartoon game icon in the "
@@ -45,10 +52,15 @@ CATEGORY_BODIES = {
 }
 
 
-def qwen21_prompt(relative_path: Path, transparent: bool) -> str:
-    """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on."""
+def qwen21_prompt(relative_path: Path, transparent: bool, referenced: bool = False) -> str:
+    """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on.
+
+    ``referenced`` adds the instruction to match the style reference sent as ``<image2>``.
+    """
     name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
     body = CATEGORY_BODIES.get(texture_category(relative_path) or "", CATEGORY_BODIES["block"]).format(name=name)
+    if referenced:
+        body = f"{body} {SEQUENCE_REFERENCE}"
     if transparent:
         return (
             f"This is an RGBA image with transparency. {body} {NO_PIXEL_ART} "
@@ -66,6 +78,19 @@ def build_qwen21_workflow(template: dict, input_name: str, prompt: str, output_p
     nodes[SAMPLER_NODE]["inputs"]["seed"] = seed
     nodes[SAMPLER_NODE]["inputs"]["steps"] = steps
     nodes[SAVE_NODE]["inputs"]["filename_prefix"] = output_prefix
+    return workflow
+
+
+def with_reference_image(template: dict, input_name: str) -> dict:
+    """Copy of the template that also sends ``input_name`` (an RGBA drawing) to the text encoder as ``<image2>``."""
+    workflow = copy.deepcopy(template)
+    nodes = workflow["prompt"]
+    nodes[REFERENCE_LOAD_NODE] = {"class_type": "LoadImage", "inputs": {"image": input_name}}
+    nodes[REFERENCE_ALPHA_NODE] = {
+        "class_type": "JoinImageWithAlpha",
+        "inputs": {"image": [REFERENCE_LOAD_NODE, 0], "alpha": [REFERENCE_LOAD_NODE, 1]},
+    }
+    nodes[PROMPT_NODE]["inputs"]["images.image_2"] = [REFERENCE_ALPHA_NODE, 0]
     return workflow
 
 
@@ -127,19 +152,33 @@ class Qwen21Renderer:
     def wait_until_ready(self) -> None:
         self.client.wait_until_ready()
 
-    def __call__(self, frame: Image.Image, prompt: str, frame_key: str, seed_key: str | None = None) -> Image.Image:
+    def __call__(
+        self,
+        frame: Image.Image,
+        prompt: str,
+        frame_key: str,
+        seed_key: str | None = None,
+        reference: Image.Image | None = None,
+    ) -> Image.Image:
+        """Render ``frame``; ``reference`` is an already drawn frame of the same sequence to match in style."""
         rgba = frame.convert("RGBA")
         relative_path = Path(frame_key.split("__frame_", 1)[0])
         transparent = rgba.getchannel("A").getextrema()[0] < 255
         name = f"{uuid.uuid4().hex}.png"
-        staged = self.comfy_root / "input" / INPUT_SUBFOLDER / name
+        staging = self.comfy_root / "input" / INPUT_SUBFOLDER
+        staged = [staging / name]
         produced: Path | None = None
         try:
-            rgba.save(staged)
+            rgba.save(staged[0])
+            template = self.category_templates.get(texture_category(relative_path) or "", self.template)
+            if reference is not None:
+                staged.append(staging / f"{name[:-4]}_reference.png")
+                reference.convert("RGBA").save(staged[1])
+                template = with_reference_image(template, f"{INPUT_SUBFOLDER}/{staged[1].name}")
             workflow = build_qwen21_workflow(
-                self.category_templates.get(texture_category(relative_path) or "", self.template),
+                template,
                 f"{INPUT_SUBFOLDER}/{name}",
-                qwen21_prompt(relative_path, transparent),
+                qwen21_prompt(relative_path, transparent, referenced=reference is not None),
                 f"{INPUT_SUBFOLDER}/{name[:-4]}",
                 deterministic_seed(seed_key or frame_key),
                 self.steps,
@@ -150,6 +189,7 @@ class Qwen21Renderer:
             with Image.open(produced) as opened:
                 return opened.convert("RGBA")
         finally:
-            staged.unlink(missing_ok=True)
+            for path in staged:
+                path.unlink(missing_ok=True)
             if produced is not None:
                 produced.unlink(missing_ok=True)
