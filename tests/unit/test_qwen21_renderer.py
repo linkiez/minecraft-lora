@@ -127,3 +127,11 @@ def test_prompt_body_can_be_overridden_per_category() -> None:
 
     assert "watercolour" in prompt and "ruby sword" in prompt
     assert "watercolour" not in block and "PureBDCraft" in block
+
+
+def test_generic_textures_get_their_own_body_and_a_body_can_be_forced() -> None:
+    generic = qwen21_prompt(Path("assets/mod/textures/mob_effect/haste.png"), transparent=True)
+    forced = qwen21_prompt(Path("assets/mod/textures/models/armor/robe.png"), transparent=False, category="atlas")
+
+    assert "PureBDCraft" in generic and "block texture" not in generic
+    assert "UV" in forced and "seamless" not in forced

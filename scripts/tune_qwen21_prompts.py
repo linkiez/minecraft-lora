@@ -67,8 +67,8 @@ def main() -> None:
     template = json.loads(args.workflow.read_text(encoding="utf-8"))
     outputs: dict[str, list[Image.Image]] = {}
     for label, body in variants.items():
-        # The category key the renderer reads; generic textures fall back to the block body.
-        key = "block" if args.category == "texture" else args.category
+        # The body key the renderer reads: entities (and generic UV atlases) use the atlas body.
+        key = "atlas" if args.category == "entity" else args.category
         renderer = Qwen21Renderer(
             args.api_url, args.comfy_root, template, prompt_bodies=None if body is None else {key: body}
         )

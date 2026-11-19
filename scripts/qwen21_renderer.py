@@ -39,13 +39,20 @@ CATEGORY_BODIES = {
         "Redesign <image1>, the Minecraft particle sprite named {name}, as a clean hand-drawn cartoon effect sprite "
         "in the PureBDCraft style. Keep the same shape, colours, position and size."
     ),
-    "entity": (
+    "atlas": (
         # The atlas arrives opaque (islands extended into the gaps), so the model sees surfaces, not objects to outline.
-        "Repaint <image1>, the Minecraft entity texture atlas (UV map) named {name}, as a high-resolution "
-        "hand-painted cartoon game texture in the PureBDCraft style: smooth shapes, clean antialiased lines, soft cel "
-        "shading. It is a flat UV layout, not a picture of the creature: keep every region exactly where it is, with "
-        "the same size, colours and the face details inside it, and paint each one as a surface (fur, skin, wood, "
-        "metal). Keep exactly the same colours and materials as <image1>: do not change any hue."
+        # Chosen over a painted variant, which invented fur and faces on the white masks tinted by the game.
+        "Repaint <image1>, the Minecraft texture atlas (UV map) named {name}, as a PureBDCraft cartoon game texture: "
+        "flat bright colours, soft cel shading, smooth shapes, simple clear features (eyes, mouth, markings) drawn "
+        "with clean dark lines. It is a flat UV layout, not a picture of the object: keep every region exactly where "
+        "it is, with the same size and colours, and paint each one as a surface. Keep exactly the same colours and "
+        "materials as <image1>: do not change any hue."
+    ),
+    "texture": (
+        # Generic graphics (effect icons, spells, paintings); the block wording made them flat tiles.
+        "Redraw <image1>, the Minecraft texture named {name}, as a polished hand-drawn cartoon game graphic in the "
+        "PureBDCraft style: smooth antialiased shapes, bold clean lines, cel shading. Keep exactly the same layout, "
+        "shapes, colours, orientation and transparency; do not add or move anything."
     ),
     "environment": (
         "Redesign <image1>, the Minecraft environment texture named {name}, as a polished hand-drawn cartoon game "
@@ -54,16 +61,21 @@ CATEGORY_BODIES = {
 }
 
 
-def qwen21_prompt(relative_path: Path, transparent: bool, bodies: dict[str, str] | None = None) -> str:
+def qwen21_prompt(
+    relative_path: Path, transparent: bool, bodies: dict[str, str] | None = None, category: str | None = None
+) -> str:
     """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on.
 
     ``bodies`` overrides ``CATEGORY_BODIES`` for some categories (prompt tuning); ``{name}`` is the texture name.
+    ``category`` forces a body (``atlas`` for UV atlases); by default entities use ``atlas`` and the others their
+    texture category.
     """
     name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
-    category = "entity" if is_entity_texture(relative_path) else texture_category(relative_path) or ""
+    if category is None:
+        category = "atlas" if is_entity_texture(relative_path) else texture_category(relative_path) or ""
     chosen = {**CATEGORY_BODIES, **(bodies or {})}
     body = chosen.get(category, chosen["block"]).format(name=name)
-    if category == "entity":
+    if category == "atlas":
         return f"{body} {NO_PIXEL_ART}"
     if transparent:
         return (
@@ -146,7 +158,10 @@ class Qwen21Renderer:
     def wait_until_ready(self) -> None:
         self.client.wait_until_ready()
 
-    def __call__(self, frame: Image.Image, prompt: str, frame_key: str, seed_key: str | None = None) -> Image.Image:
+    def __call__(
+        self, frame: Image.Image, prompt: str, frame_key: str, seed_key: str | None = None, body: str | None = None
+    ) -> Image.Image:
+        """Render ``frame``; ``body`` forces a prompt body (see ``qwen21_prompt``)."""
         rgba = frame.convert("RGBA")
         relative_path = Path(frame_key.split("__frame_", 1)[0])
         transparent = rgba.getchannel("A").getextrema()[0] < 255
@@ -158,7 +173,7 @@ class Qwen21Renderer:
             workflow = build_qwen21_workflow(
                 self.category_templates.get(texture_category(relative_path) or "", self.template),
                 f"{INPUT_SUBFOLDER}/{name}",
-                qwen21_prompt(relative_path, transparent, self.prompt_bodies),
+                qwen21_prompt(relative_path, transparent, self.prompt_bodies, body),
                 f"{INPUT_SUBFOLDER}/{name[:-4]}",
                 deterministic_seed(seed_key or frame_key),
                 self.steps,

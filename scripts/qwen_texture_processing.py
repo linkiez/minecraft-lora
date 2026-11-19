@@ -25,7 +25,7 @@ from qwen_cutout_keying import (
     is_cutout,
     keeps_source_outline,
 )
-from entity_rendering import render_entity_frame
+from atlas_rendering import is_atlas_texture, render_atlas_frame
 from qwen_structural_processing import (
     is_entity_texture,
     is_valid_image,
@@ -351,9 +351,9 @@ def process_texture(
     _, _, columns, rows = animation_grid(source, metadata)
     frames = split_animation_frames(source, metadata)
     frame_count = len(frames)
-    if entity:
+    if native_alpha and is_atlas_texture(relative_path, frames[0]):
         generated_frames = [
-            render_entity_frame(
+            render_atlas_frame(
                 frame,
                 resolution,
                 render_frame,

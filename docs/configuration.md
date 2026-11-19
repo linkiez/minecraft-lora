@@ -114,7 +114,7 @@ Defined in `scripts/purebdcraft_creative.py`.
 | `particle` | `particle` | 0.5 | workflow default | paired target, if available |
 | `environment` | `environment` | 0.45 | workflow default | paired target, if available |
 | other (generic) | anything else except entity and GUI | 0.65 | workflow default | paired target, if available |
-| `entity`, `gui` | `entity`, `gui` | not sent to the model (entity: redrawn with Qwen-Image-2.1, see `scripts/entity_rendering.py`) | none | none |
+| `entity`, `gui` | `entity`, `gui` | not sent to the model (entity: redrawn with Qwen-Image-2.1, see `scripts/atlas_rendering.py`) | none | none |
 
 With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidance is off. Block prompts mirror the
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image
