@@ -292,14 +292,14 @@ def selection_category(relative_path: Path) -> str | None:
     return "entity" if is_entity_texture(relative_path) else texture_category(relative_path)
 
 
-# Armour trim palettes and masks (``trims/...``, ``armor/trim``): the game recolours them by swapping exact key
-# colours, which any redraw or resampling would break, so the original (or the reference pack's) is kept.
-TRIM_FOLDERS = frozenset({"trims", "trim"})
-
-
 def is_never_generated(relative_path: Path) -> bool:
-    """True for armour trim textures (see ``TRIM_FOLDERS``)."""
-    return bool(TRIM_FOLDERS & set(relative_path.parts))
+    """True for armour trim palettes and masks (``trims/...``, ``armor/trim/...``).
+
+    The game recolours them by swapping exact key colours, which any redraw or resampling would break, so the
+    original (or the reference pack's) is kept. A block in a ``trim`` folder (pillar trims) is an ordinary texture.
+    """
+    parts = relative_path.parts
+    return "trims" in parts or any(first == "armor" and second == "trim" for first, second in zip(parts, parts[1:]))
 
 
 def resolve_items(

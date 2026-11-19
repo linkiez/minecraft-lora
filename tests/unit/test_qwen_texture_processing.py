@@ -452,9 +452,13 @@ def test_armour_trims_are_never_generated(tmp_path: Path) -> None:
         Path("assets/mod/textures/trims/color_palettes/ruby.png"): tmp_path / "ruby.png",
         Path("assets/mod/textures/trims/models/armor/spire.png"): tmp_path / "spire.png",
         Path("assets/mod/textures/armor/trim/robe_generic.png"): tmp_path / "robe.png",
+        Path("assets/mod/textures/block/trim/pillar/oak_trim.png"): tmp_path / "pillar.png",
         Path("assets/mod/textures/item/gem.png"): tmp_path / "gem.png",
     }
 
     items = resolve_items(discovered, [], False, None, None)
 
-    assert [path for path, _ in items] == [Path("assets/mod/textures/item/gem.png")]
+    assert [path for path, _ in items] == [
+        Path("assets/mod/textures/block/trim/pillar/oak_trim.png"),  # a block in a "trim" folder is not a trim
+        Path("assets/mod/textures/item/gem.png"),
+    ]
