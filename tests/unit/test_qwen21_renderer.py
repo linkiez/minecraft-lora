@@ -111,38 +111,3 @@ def test_item_prompt_asks_for_an_empty_margin_around_the_icon() -> None:
 
     assert "empty transparent margin on every side" in prompt and "nothing touches the edges" in prompt
     assert "position, size" not in prompt
-
-
-def test_reference_image_is_sent_as_image_2_and_named_in_the_prompt(tmp_path: Path) -> None:
-    renderer = Qwen21Renderer("http://example.test", tmp_path, TEMPLATE, steps=4)
-    sent: list[dict] = []
-    output = tmp_path / "output" / "result.png"
-    output.parent.mkdir(parents=True)
-
-    def request_json(path: str, payload: dict | None = None) -> dict:
-        nodes = payload["prompt"]
-        loader = nodes["8"]["inputs"]["images.image_2"][0]
-        image_node = nodes[loader]["inputs"]["image"][0]
-        assert (tmp_path / "input" / nodes[image_node]["inputs"]["image"]).is_file()
-        sent.append(payload)
-        return {"prompt_id": "p"}
-
-    def wait_for_history(_: str) -> dict:
-        Image.new("RGBA", (32, 32), (10, 20, 30, 0)).save(output)
-        return {"outputs": {"11": {"images": [{"filename": "result.png"}]}}}
-
-    renderer.client.request_json = request_json
-    renderer.client.wait_for_history = wait_for_history
-    frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    reference = Image.new("RGBA", (64, 64), (200, 0, 0, 255))
-
-    renderer(frame, "", "assets/mod/textures/item/bow_pulling_1.png__frame_0000", None, reference=reference)
-
-    prompt = sent[0]["prompt"]["8"]["inputs"]["prompt"]
-    assert "<image2>" in prompt and "<image1>" in prompt
-    assert "images.image_2" not in TEMPLATE["prompt"]["8"]["inputs"]  # template untouched
-    assert list((tmp_path / "input" / "resourcepack_batch").iterdir()) == []  # staged files removed
-
-
-def test_prompt_without_reference_does_not_mention_a_second_image() -> None:
-    assert "<image2>" not in qwen21_prompt(Path("assets/mod/textures/item/bow_pulling_1.png"), transparent=True)

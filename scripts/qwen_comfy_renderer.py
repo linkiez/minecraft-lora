@@ -155,12 +155,11 @@ class LazyRenderer:
         prompt: str,
         frame_key: str,
         seed_key: str | None = None,
-        **options: Image.Image | None,
     ) -> Image.Image:
         if not self.ready:
             self.renderer.wait_until_ready()
             self.ready = True
-        return self.renderer(frame, prompt, frame_key, seed_key, **options)
+        return self.renderer(frame, prompt, frame_key, seed_key)
 
 
 class ComfyRenderer:

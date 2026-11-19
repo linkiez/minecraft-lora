@@ -38,17 +38,25 @@ def variant_group_key(relative_path: Path) -> str:
     return relative_path.with_name(texture_family_name(relative_path)).as_posix()
 
 
-def source_difference(anchor: Image.Image, member: Image.Image) -> np.ndarray | None:
-    """Boolean mask of the pixels where two sources differ, or None when they cannot be variants of each other."""
+def pixel_difference(anchor: Image.Image, member: Image.Image) -> np.ndarray | None:
+    """Boolean mask of the pixels where two sources differ, or None when their sizes differ."""
     if anchor.size != member.size:
         return None
-    first = np.asarray(anchor.convert("RGBA"), dtype=np.int16)
-    second = np.asarray(member.convert("RGBA"), dtype=np.int16)
-    visible = (first[..., 3] > 0) | (second[..., 3] > 0)
+    first = np.asarray(anchor.convert("RGBA"), dtype=np.int16).copy()
+    second = np.asarray(member.convert("RGBA"), dtype=np.int16).copy()
     # Colour hidden under full transparency is not a difference.
     first[first[..., 3] == 0] = 0
     second[second[..., 3] == 0] = 0
-    differs = np.abs(first - second).max(axis=2) > PIXEL_DIFFERENCE_TOLERANCE
+    return np.abs(first - second).max(axis=2) > PIXEL_DIFFERENCE_TOLERANCE
+
+
+def source_difference(anchor: Image.Image, member: Image.Image) -> np.ndarray | None:
+    """Boolean mask of the pixels where two sources differ, or None when they cannot be variants of each other."""
+    differs = pixel_difference(anchor, member)
+    if differs is None:
+        return None
+    first, second = np.asarray(anchor.convert("RGBA")), np.asarray(member.convert("RGBA"))
+    visible = (first[..., 3] > 0) | (second[..., 3] > 0)
     if not visible.any() or float(differs.sum()) / float(visible.sum()) > MAX_VARIANT_DIFFERENCE:
         return None
     return differs
@@ -107,24 +115,39 @@ def harmonise_pack(
             continue
         images = {relative_path: Image.open(source_path).convert("RGBA") for relative_path, source_path in group.items()}
         for anchor, members in cluster_variants(images):
-            with Image.open(pack_root / anchor) as image:
-                anchor_output = image.convert("RGBA")
             for member, difference in members.items():
-                member_path = pack_root / member
-                with Image.open(member_path) as image:
-                    already_harmonised = ANCHOR_MARKER in image.info
-                    member_output = image.convert("RGBA")
-                if already_harmonised or member_output.size != anchor_output.size:
-                    continue
-                blended = blend_onto_anchor(anchor_output, member_output, difference)
-                if anchor_output.getchannel("A").getextrema() == (255, 255):
-                    blended = blended.convert("RGB")
-                marker = PngInfo()
-                marker.add_text(ANCHOR_MARKER, anchor.as_posix())
-                save_image_atomic(blended, member_path, optimize=True, pnginfo=marker)
-                generate_for_texture(member_path, pack_root, reference_root, normal_strength, overwrite=True)
-                changed += 1
+                changed += harmonise_member(pack_root, anchor, member, difference, reference_root, normal_strength)
     return changed
+
+
+def harmonise_member(
+    pack_root: Path,
+    anchor: Path,
+    member: Path,
+    difference: np.ndarray,
+    reference_root: Path,
+    normal_strength: float = 2.0,
+) -> bool:
+    """Rebuild one generated member onto its anchor's drawing (see ``blend_onto_anchor``) and regenerate its maps.
+
+    Returns False when the member was already harmonised or its size differs from the anchor's.
+    """
+    with Image.open(pack_root / anchor) as image:
+        anchor_output = image.convert("RGBA")
+    member_path = pack_root / member
+    with Image.open(member_path) as image:
+        already_harmonised = ANCHOR_MARKER in image.info
+        member_output = image.convert("RGBA")
+    if already_harmonised or member_output.size != anchor_output.size:
+        return False
+    blended = blend_onto_anchor(anchor_output, member_output, difference)
+    if anchor_output.getchannel("A").getextrema() == (255, 255):
+        blended = blended.convert("RGB")
+    marker = PngInfo()
+    marker.add_text(ANCHOR_MARKER, anchor.as_posix())
+    save_image_atomic(blended, member_path, optimize=True, pnginfo=marker)
+    generate_for_texture(member_path, pack_root, reference_root, normal_strength, overwrite=True)
+    return True
 
 
 def parse_args() -> argparse.Namespace:
