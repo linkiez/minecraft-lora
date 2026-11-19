@@ -135,3 +135,9 @@ def test_generic_textures_get_their_own_body_and_a_body_can_be_forced() -> None:
 
     assert "PureBDCraft" in generic and "block texture" not in generic
     assert "UV" in forced and "seamless" not in forced
+
+
+def test_particle_prompt_asks_for_smooth_curves_instead_of_pixel_steps() -> None:
+    prompt = qwen21_prompt(Path("assets/mod/textures/particle/spark.png"), transparent=True)
+
+    assert "pixel steps" in prompt and "spark" in prompt
