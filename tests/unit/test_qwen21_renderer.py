@@ -98,3 +98,9 @@ def test_renderer_applies_the_style_lora_of_the_texture_category(tmp_path: Path)
     item_loras = [n["inputs"] for n in sent[0]["prompt"].values() if n["inputs"].get("lora_name") == "item.safetensors"]
     assert item_loras == [{"model": ["2", 0], "lora_name": "item.safetensors", "strength_model": 0.9}]
     assert all(n["inputs"].get("lora_name") != "item.safetensors" for n in sent[1]["prompt"].values())
+
+
+def test_block_prompt_asks_to_redraw_the_square_pixels_smoothly() -> None:
+    prompt = qwen21_prompt(Path("assets/mod/textures/block/jukebox_side.png"), transparent=False)
+
+    assert "smooth outlines instead of the square pixels" in prompt and "jukebox side" in prompt

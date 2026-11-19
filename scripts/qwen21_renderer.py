@@ -27,9 +27,11 @@ CATEGORY_BODIES = {
         "same object, colours, orientation, position, size and outline."
     ),
     "block": (
-        "Redesign <image1>, the Minecraft block texture named {name}, as a polished hand-drawn cartoon game texture "
-        "in the PureBDCraft style. It is a flat texture seen straight on, not an object: keep every shape where it "
-        "is, at the same size, with the same colours."
+        # Asking to keep every shape "at the same size" made the model copy the source's pixel grid on blocks.
+        "Repaint <image1>, the Minecraft block texture named {name}, as a high-resolution hand-painted cartoon game "
+        "texture in the PureBDCraft style: smooth curved shapes, clean antialiased lines, soft cel shading. It is a "
+        "flat texture seen straight on, not an object. Keep the same layout and colours, but redraw every shape with "
+        "smooth outlines instead of the square pixels of the low-resolution original."
     ),
     "particle": (
         "Redesign <image1>, the Minecraft particle sprite named {name}, as a clean hand-drawn cartoon effect sprite "
