@@ -147,3 +147,16 @@ def test_item_keeps_the_shape_the_model_drew_beyond_the_source_outline(tmp_path:
 
     assert result.getpixel((13, 30))[3] == 255 and result.getpixel((57, 30))[3] == 255
     assert result.getpixel((2, 2))[3] == 0
+
+
+def test_item_drawing_that_touches_the_edges_is_shrunk_inside_a_margin(tmp_path: Path) -> None:
+    def render(frame: Image.Image, _: str, __: str, ___: str | None) -> Image.Image:
+        image = Image.new("RGBA", (64, 64), (90, 90, 90, 0))
+        image.paste((20, 200, 60, 255), (0, 2, 64, 62))  # drawn right up to the left and right edges
+        return image
+
+    result = np.asarray(run(tmp_path, render))
+
+    opaque = result[..., 3] > 0
+    assert not opaque[:, :4].any() and not opaque[:, -4:].any() and not opaque[:4].any() and not opaque[-4:].any()
+    assert tuple(result[32, 32]) == (20, 200, 60, 255)

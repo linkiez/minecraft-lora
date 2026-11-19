@@ -44,6 +44,8 @@ NATIVE_CLIP_EDGE = 1.0
 # A drawing missing at most this share of the source pixels (thin glow, sparse sparkles) is kept with its own shape
 # when no attempt matched the layout; beyond it the drawing is forced into the source outline.
 MAX_PARTIAL_MISMATCH = 0.4
+# Free-shape icons stay this many source pixels away from the tile edges (Minecraft icons never touch them).
+ICON_MARGIN_PER_SOURCE_PIXEL = 1.0
 # Pixels this solid in the drawing lend their colour to the semi-transparent edge.
 NATIVE_SOLID_ALPHA = 0.98
 
@@ -123,6 +125,35 @@ def _with_alpha(
     return output
 
 
+def fit_inside_margin(drawing: Image.Image, margin: int) -> Image.Image:
+    """Shrink and centre the visible part of ``drawing`` when it comes closer than ``margin`` px to an edge.
+
+    Parameters
+    ----------
+    drawing : PIL.Image.Image
+        RGBA drawing.
+    margin : int
+        Empty border, in pixels, the visible part must keep on every side.
+
+    Returns
+    -------
+    PIL.Image.Image
+        The drawing unchanged when it already keeps the margin, otherwise its visible part scaled down (aspect kept)
+        and centred inside the margin.
+    """
+    box = drawing.getchannel("A").getbbox()
+    width, height = drawing.size
+    if box is None or (box[0] >= margin and box[1] >= margin and box[2] <= width - margin and box[3] <= height - margin):
+        return drawing
+    content = drawing.crop(box)
+    scale = min(1.0, (width - 2 * margin) / content.width, (height - 2 * margin) / content.height)
+    size = (max(1, round(content.width * scale)), max(1, round(content.height * scale)))
+    content = content.resize(size, Image.Resampling.LANCZOS)
+    fitted = Image.new("RGBA", drawing.size, (0, 0, 0, 0))
+    fitted.paste(content, ((width - size[0]) // 2, (height - size[1]) // 2))
+    return fitted
+
+
 def render_native_alpha_cutout_frame(
     frame: Image.Image,
     resolution: int,
@@ -134,7 +165,8 @@ def render_native_alpha_cutout_frame(
     """Render a cutout with a model that draws its own alpha (Qwen-Image-2.1) and keep the source's outer shape.
 
     With ``clip_to_source`` off (item icons) the drawing keeps the shape the model drew: no clip, no layout checks,
-    no source-outline fallback; only the pixel-art redraw applies.
+    no source-outline fallback; only the pixel-art redraw applies, and a drawing that reaches the tile edges is shrunk
+    inside a one-source-pixel margin.
 
     The drawing's alpha is cleaned, limited to the grown source silhouette, and rejected when the drawing spills far
     beyond the source or leaves part of it empty; a rejected drawing is redrawn on another seed, and if every
@@ -159,7 +191,8 @@ def render_native_alpha_cutout_frame(
         rendered = render_frame(model_input, "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
         drawn_alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
         if not clip_to_source:
-            return _with_alpha(rendered, drawn_alpha, frame)
+            margin = int(round(pixel_scale * ICON_MARGIN_PER_SOURCE_PIXEL))
+            return fit_inside_margin(_with_alpha(rendered, drawn_alpha, frame), margin)
         if spills_beyond_source(drawn_alpha, source_mask, pixel_scale):
             return None
         alpha = np.minimum(drawn_alpha, clip_mask)
