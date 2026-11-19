@@ -1,10 +1,11 @@
 """Find item texture sequences (bow_pulling_0..2, compass_00..31) so their frames are drawn alike.
 
 Each item texture is rendered on its own, so the frames of one sequence came out as different drawings. The first
-frame of a sequence is the anchor: the later frames are rendered after it, with its drawing as a style reference
-(``<image2>``) and the same seed. A sequence is a family of names in one directory (``texture_family_name``) whose
-members reuse the anchor's colour palette; numbered items that only share a name (``unique_dagger_1``/``_2``) use
-other colours and stay independent.
+frame of a sequence is the anchor: the later frames share its seed, are rendered after it, and are rebuilt as the
+anchor's drawing plus their own drawing where their source differs from the anchor's (``harmonise_member``). Sending
+the anchor's drawing to the model as a reference image was tried: the model then copied the anchor's pose as well.
+A sequence is a family of names in one directory (``texture_family_name``) whose members reuse the anchor's colour
+palette; numbered items that only share a name (``unique_dagger_1``/``_2``) use other colours and stay independent.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from harmonise_variants import harmonise_member, pixel_difference
 from purebdcraft_creative import texture_category
 from qwen_texture_processing import texture_family_name
 
@@ -76,6 +78,24 @@ def sequence_anchors(sources: dict[Path, Path]) -> dict[Path, Path]:
             if palette_coverage(sources[anchor], sources[member]) >= MIN_PALETTE_COVERAGE:
                 anchors[member] = anchor
     return anchors
+
+
+def match_anchor(
+    pack_root: Path,
+    sources: dict[Path, Path],
+    anchor: Path,
+    member: Path,
+    reference_root: Path,
+    normal_strength: float = 2.0,
+) -> bool:
+    """Rebuild a generated sequence frame onto its anchor's drawing; False when it was not (or could not be) changed."""
+    if not (pack_root / anchor).is_file() or not (pack_root / member).is_file():
+        return False
+    with Image.open(sources[anchor]) as first, Image.open(sources[member]) as second:
+        difference = pixel_difference(first, second)
+    if difference is None:
+        return False
+    return harmonise_member(pack_root, anchor, member, difference, reference_root, normal_strength)
 
 
 def run_after_anchors(

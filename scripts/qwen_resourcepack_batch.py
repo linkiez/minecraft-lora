@@ -7,16 +7,13 @@ import argparse
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from contextlib import contextmanager
 from pathlib import Path
-
-from PIL import Image
 
 from compare_expected_result import compare_expected_to_result
 from purebdcraft_creative import CREATIVE_TEXTURE_CATEGORIES, DEFAULT_CATEGORY_LORAS, parse_category_loras
 from harmonise_variants import harmonise_pack
-from item_sequences import run_after_anchors, sequence_anchors
+from item_sequences import match_anchor, run_after_anchors, sequence_anchors
 from qwen_comfy_renderer import ComfyRenderer, LazyRenderer, resolve_upscale_model_name
 from qwen21_renderer import Qwen21Renderer
 from qwen_texture_processing import process_texture, resolve_items
@@ -233,15 +230,10 @@ def main() -> int:
 
         generated = skipped = failed = 0
         sources = dict(items)
-        # Later frames of an item sequence are drawn after the first one, which they see as a style reference.
+        # Later frames of an item sequence are drawn after the first one and rebuilt onto its drawing.
         anchors = sequence_anchors(discovered) if native_alpha else {}
 
         def run_item(relative_path: Path) -> bool:
-            render_frame = renderer
-            anchor_output = output_root / anchors[relative_path] if relative_path in anchors else None
-            if anchor_output is not None and anchor_output.is_file():
-                with Image.open(anchor_output) as anchor_image:
-                    render_frame = partial(renderer, reference=anchor_image.convert("RGBA"))
             changed = process_texture(
                 sources[relative_path],
                 output_root / relative_path,
@@ -249,10 +241,14 @@ def main() -> int:
                 reference_root,
                 args.resolution,
                 args.normal_strength,
-                render_frame,
+                renderer,
                 args.overwrite,
                 native_alpha,
             )
+            if relative_path in anchors:
+                match_anchor(
+                    output_root, discovered, anchors[relative_path], relative_path, reference_root, args.normal_strength
+                )
             if args.compare_expected and changed:
                 compare_generated_texture_against_expected(
                     relative_path,

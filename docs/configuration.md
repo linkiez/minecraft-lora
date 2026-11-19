@@ -176,9 +176,9 @@ python scripts/harmonise_variants.py --pack-root output/resourcepack_1024x_pbr
 **Item sequences** (`scripts/item_sequences.py`, Qwen-Image-2.1 only): item textures of one directory that share a
 family name (`bow_pulling_0` to `_2`, `compass_00` to `_31`) and whose later frames reuse the first frame's colours
 (at least 95 % of their visible pixels, `MIN_PALETTE_COVERAGE`) are one sequence. The first frame is rendered first;
-every later frame is rendered after it with the same seed and the first frame's drawing as `<image2>`, so the
-frames keep their own pose but share one drawing style. Numbered items with other colours (`unique_dagger_1` /
-`_2`) and animated items stay independent.
+every later frame is rendered after it with the same seed and rebuilt like a block variant: the first frame's drawing
+where its source is unchanged, its own drawing where the source differs (the pulled string). Numbered items with
+other colours (`unique_dagger_1` / `_2`) and animated items stay independent.
 
 ## ComfyUI workflow (`configs/qwen_gguf_lora_preflight.json`)
 

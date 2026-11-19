@@ -7,7 +7,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from item_sequences import run_after_anchors, sequence_anchors
+from item_sequences import match_anchor, run_after_anchors, sequence_anchors
 
 ITEM = "assets/mod/textures/item"
 
@@ -88,3 +88,20 @@ def test_a_released_frame_runs_before_textures_still_waiting() -> None:
         list(run_after_anchors(executor, [anchor, member, *others], {member: anchor}, run, in_flight=1))
 
     assert order[:2] == [anchor, member]
+
+
+def test_a_frame_keeps_the_anchor_drawing_where_its_source_did_not_change(tmp_path: Path) -> None:
+    pack = tmp_path / "pack"
+    first, second = Path(f"{ITEM}/bow_pulling_0.png"), Path(f"{ITEM}/bow_pulling_1.png")
+    sources = {first: bow(tmp_path, "s0", 8), second: bow(tmp_path, "s1", 12)}
+    for relative, colour in ((first, (10, 20, 30, 255)), (second, (200, 210, 220, 255))):
+        (pack / relative).parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGBA", (160, 160), colour).save(pack / relative)
+
+    assert match_anchor(pack, sources, first, second, tmp_path / "refs") is True
+
+    member = Image.open(pack / second).convert("RGBA")
+    assert member.getpixel((45, 80)) == (10, 20, 30, 255)  # bow arm: unchanged in the source, anchor drawing
+    assert member.getpixel((125, 80)) == (200, 210, 220, 255)  # moved string: the frame's own drawing
+    assert (pack / f"{ITEM}/bow_pulling_1_n.png").is_file()
+    assert match_anchor(pack, sources, first, second, tmp_path / "refs") is False  # already matched
