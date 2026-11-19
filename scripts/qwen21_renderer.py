@@ -24,7 +24,8 @@ CATEGORY_BODIES = {
     "item": (
         "Redesign <image1>, the Minecraft item icon named {name}, as a polished hand-drawn cartoon game icon in the "
         "PureBDCraft style: bold dark contour, smooth antialiased curves, cel shading and clean highlights. Keep the "
-        "same object, colours, orientation, position, size and outline."
+        "same object, colours, orientation and outline. Draw the icon a little smaller, centred, with an empty "
+        "transparent margin on every side: nothing touches the edges of the image."
     ),
     "block": (
         # Asking to keep every shape "at the same size" made the model copy the source's pixel grid on blocks.

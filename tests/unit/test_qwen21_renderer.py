@@ -104,3 +104,10 @@ def test_block_prompt_asks_to_redraw_the_square_pixels_smoothly() -> None:
     prompt = qwen21_prompt(Path("assets/mod/textures/block/jukebox_side.png"), transparent=False)
 
     assert "smooth outlines instead of the square pixels" in prompt and "jukebox side" in prompt
+
+
+def test_item_prompt_asks_for_an_empty_margin_around_the_icon() -> None:
+    prompt = qwen21_prompt(Path("assets/mod/textures/item/sword.png"), transparent=True)
+
+    assert "empty transparent margin on every side" in prompt and "nothing touches the edges" in prompt
+    assert "position, size" not in prompt
