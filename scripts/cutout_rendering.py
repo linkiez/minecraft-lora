@@ -23,7 +23,9 @@ from qwen_cutout_keying import (
     extract_cutout,
     flatten_on_key,
     key_tint,
+    MAX_SILHOUETTE_MISMATCH,
     leaves_source_layout,
+    silhouette_mismatch,
     silhouette_masks,
     solidify,
     source_opacity,
@@ -39,6 +41,9 @@ NATIVE_ALPHA_FLOOR = 32.0
 NATIVE_ALPHA_CEIL = 224.0
 # Width (output px) of the antialiased edge where a drawing is cut at the grown source silhouette.
 NATIVE_CLIP_EDGE = 1.0
+# A drawing missing at most this share of the source pixels (thin glow, sparse sparkles) is kept with its own shape
+# when no attempt matched the layout; beyond it the drawing is forced into the source outline.
+MAX_PARTIAL_MISMATCH = 0.4
 # Pixels this solid in the drawing lend their colour to the semi-transparent edge.
 NATIVE_SOLID_ALPHA = 0.98
 
@@ -101,9 +106,14 @@ def _clean_native_alpha(alpha: np.ndarray) -> np.ndarray:
     return np.clip((alpha - NATIVE_ALPHA_FLOOR) / (NATIVE_ALPHA_CEIL - NATIVE_ALPHA_FLOOR), 0.0, 1.0)
 
 
-def _with_alpha(rendered: Image.Image, alpha: np.ndarray, frame: Image.Image) -> Image.Image:
-    """The drawing's colours bled out from its solid pixels, with ``alpha`` (0..1) as the transparency."""
-    solid = np.where(alpha >= NATIVE_SOLID_ALPHA, 255, 0).astype(np.uint8)
+def _with_alpha(
+    rendered: Image.Image, alpha: np.ndarray, frame: Image.Image, colour_alpha: np.ndarray | None = None
+) -> Image.Image:
+    """The drawing's colours bled out from its solid pixels, with ``alpha`` (0..1) as the transparency.
+
+    ``colour_alpha`` says which pixels the model actually drew (default: ``alpha``); colours are taken only from those.
+    """
+    solid = np.where((alpha if colour_alpha is None else colour_alpha) >= NATIVE_SOLID_ALPHA, 255, 0).astype(np.uint8)
     rgba = np.dstack([np.asarray(rendered.convert("RGB")), solid])
     rgb = rgb_with_transparency_bleed(Image.fromarray(rgba, mode="RGBA")) if solid.any() else rendered.convert("RGB")
     if is_grayscale_source(frame):  # tinted by the game at runtime; any added hue would corrupt the tint
@@ -135,18 +145,25 @@ def render_native_alpha_cutout_frame(
     pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
     opacity = source_opacity(frame, size)
     rendered = frame
+    drawn_alpha = np.zeros(size[::-1], dtype=np.float32)
     best: tuple[float, Image.Image] | None = None
+    # Drawing that only missed part of the layout, with its share of missed source pixels.
+    partial: tuple[float, Image.Image] | None = None
 
     def attempt(model_input: Image.Image, seed: str | None) -> Image.Image | None:
-        nonlocal rendered
+        nonlocal rendered, drawn_alpha, partial
         rendered = render_frame(model_input, "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-        alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
-        if spills_beyond_source(alpha, source_mask, pixel_scale):
+        drawn_alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
+        if spills_beyond_source(drawn_alpha, source_mask, pixel_scale):
             return None
-        alpha = np.minimum(alpha, clip_mask)
-        if leaves_source_layout(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"), solid_frame):
+        alpha = np.minimum(drawn_alpha, clip_mask)
+        drawing = _with_alpha(rendered, alpha * opacity, frame)
+        missed = silhouette_mismatch(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"), solid_frame)
+        if missed > MAX_SILHOUETTE_MISMATCH:
+            if missed <= MAX_PARTIAL_MISMATCH and (partial is None or missed < partial[0]):
+                partial = (missed, drawing)
             return None
-        return _with_alpha(rendered, alpha * opacity, frame)
+        return drawing
 
     def keep(drawing: Image.Image | None) -> bool:
         """Remember the drawing; True when it is clean enough to stop."""
@@ -164,6 +181,9 @@ def render_native_alpha_cutout_frame(
             return best[1]
     if best is not None:
         return best[1]
+    if partial is not None:  # it left out thin details (a glow outline); its own shape beats the source's pixels
+        return partial[1]
     outline = upscaled_source_alpha(frame, size)
     fallback = np.asarray(outline, dtype=np.float32) / 255.0 if outline is not None else np.ones(size[::-1])
-    return _with_alpha(rendered, fallback, frame)
+    # Colours come from what the model drew, never from whatever it left under its transparent pixels.
+    return _with_alpha(rendered, fallback, frame, colour_alpha=drawn_alpha)
