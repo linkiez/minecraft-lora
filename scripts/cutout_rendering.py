@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 from block_refinement import is_grayscale_source, refine_block_definition, upscaled_source_alpha
+from mosaic_detection import MOSAIC_LIMIT, mosaic_score
 from purebdcraft_creative import texture_category
 from qwen_cutout_keying import (
     MAX_ACCEPTABLE_TINT,
@@ -124,24 +125,45 @@ def render_native_alpha_cutout_frame(
     The drawing's alpha is cleaned, limited to the grown source silhouette, and rejected when the drawing spills far
     beyond the source or leaves part of it empty; a rejected drawing is redrawn on another seed, and if every
     attempt fails, the last drawing takes the exact source outline. Partial source opacity (glass) is re-applied.
+    A drawing with a patch of copied pixel art is redrawn on another seed too, and the least pixelated accepted drawing
+    is kept. (A softened source input removed the grid but changed what the object was, so it is not used.)
     """
     size = target_size(frame.size, resolution)
     solid_frame = solidify(frame)
     grown, source_mask = silhouette_masks(solid_frame, size)
     clip_mask = _sharp_clip_mask(grown)
     pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
+    opacity = source_opacity(frame, size)
     rendered = frame
-    for attempt in range(MAX_LAYOUT_ATTEMPTS):
-        attempt_seed = seed_key if attempt == 0 else f"{seed_key or base_key}#layout{attempt}"
-        rendered = render_frame(frame.convert("RGBA"), "", base_key, attempt_seed).convert("RGBA")
-        rendered = rendered.resize(size, Image.Resampling.LANCZOS)
+    best: tuple[float, Image.Image] | None = None
+
+    def attempt(model_input: Image.Image, seed: str | None) -> Image.Image | None:
+        nonlocal rendered
+        rendered = render_frame(model_input, "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
         alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
         if spills_beyond_source(alpha, source_mask, pixel_scale):
-            continue
+            return None
         alpha = np.minimum(alpha, clip_mask)
         if leaves_source_layout(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"), solid_frame):
-            continue
-        return _with_alpha(rendered, alpha * source_opacity(frame, size), frame)
+            return None
+        return _with_alpha(rendered, alpha * opacity, frame)
+
+    def keep(drawing: Image.Image | None) -> bool:
+        """Remember the drawing; True when it is clean enough to stop."""
+        nonlocal best
+        if drawing is None:
+            return False
+        score = mosaic_score(drawing)
+        if best is None or score < best[0]:
+            best = (score, drawing)
+        return score <= MOSAIC_LIMIT
+
+    for index in range(MAX_LAYOUT_ATTEMPTS):
+        seed = seed_key if index == 0 else f"{seed_key or base_key}#layout{index}"
+        if keep(attempt(frame.convert("RGBA"), seed)):
+            return best[1]
+    if best is not None:
+        return best[1]
     outline = upscaled_source_alpha(frame, size)
     fallback = np.asarray(outline, dtype=np.float32) / 255.0 if outline is not None else np.ones(size[::-1])
-    return _with_alpha(rendered.resize(size, Image.Resampling.LANCZOS), fallback, frame)
+    return _with_alpha(rendered, fallback, frame)

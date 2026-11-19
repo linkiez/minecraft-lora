@@ -81,3 +81,26 @@ def test_drawing_cut_at_the_silhouette_keeps_a_sharp_edge(tmp_path: Path) -> Non
 
     assert alpha[0] == 0 and alpha[-1] == 255
     assert np.count_nonzero((alpha > 10) & (alpha < 245)) <= 4  # was an 18 px ramp
+
+
+def test_drawing_with_a_pixel_art_patch_is_redrawn_on_another_seed(tmp_path: Path) -> None:
+    seeds: list[str | None] = []
+
+    def render(frame: Image.Image, _: str, __: str, seed: str | None) -> Image.Image:
+        seeds.append(seed)
+        image = drawing_like_source(1024)
+        if len(seeds) == 1:
+            cells = np.random.default_rng(0).integers(40, 220, size=(16, 8, 3), dtype=np.uint8)  # 32 px cells, as the model draws them
+            image.paste(Image.fromarray(cells, "RGB").resize((256, 512), Image.Resampling.NEAREST), (8 * 64, 8 * 64))
+        return image
+
+    write_source(tmp_path / "source.png")
+    output_root = tmp_path / "pack"
+    process_texture(
+        tmp_path / "source.png", output_root / ITEM, output_root, tmp_path / "refs",
+        resolution=1024, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
+    )
+
+    assert len(seeds) == 2 and seeds[0] != seeds[1]
+    assert Image.open(output_root / ITEM).convert("RGBA").getpixel((9 * 64, 10 * 64)) == (20, 200, 60, 255)
+
