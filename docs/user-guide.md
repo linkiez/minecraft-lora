@@ -176,7 +176,7 @@ python scripts/qwen_resourcepack_batch.py \
 | Category | Treatment |
 |---|---|
 | `block` | Restyled as a flat, tileable face texture. Cutouts keep the model's own alpha channel, clipped to the source silhouette; animated blocks reuse one render for all frames. |
-| `item` | Restyled as a cartoon icon; the outline is the one the model drew, not the source's, shrunk if needed to stay one source pixel away from the tile edges. |
+| `item` | Restyled as a cartoon icon; the outline is the one the model drew, not the source's. |
 | `particle`, `environment`, other | Restyled with the category prompt, keeping silhouette and transparency. |
 | `entity` | Not sent to the model: colours are quantised and the texture is upscaled so UV islands stay intact. PBR maps are generated. |
 | `gui` | Same structural upscale, without PBR maps. |
