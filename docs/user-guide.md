@@ -44,10 +44,11 @@ The textures to generate are then "everything under `original/` and `mods/` that
 
 ## 2. Choose where the LoRAs come from
 
-Qwen-Image-2.1 (the default model) works without a style LoRA: a category with no LoRA renders zero-shot. A style
-LoRA per category moves the result closer to your reference pack. `scripts/run_batch.sh` names the ones it uses with
-`--category-lora CATEGORY=FILE`; each file must be in `tools/ComfyUI/models/loras/`. Train them (next section), copy in
-LoRAs you already have, or remove the option to render that category zero-shot.
+Qwen-Image-2.1 (the default model) works without a style LoRA, and `scripts/run_batch.sh` uses none: every category
+renders zero-shot. To add a style LoRA for a category, pass `--category-lora CATEGORY=FILE` (with `--lora-strength`);
+the file must be in `tools/ComfyUI/models/loras/`. Train one (next section) or copy in a LoRA you already have.
+LoRAs trained on a reference pack move the result closer to that pack, which is not always the look you want: compare
+both before regenerating everything.
 
 ## 3. Train the category LoRAs
 
@@ -135,8 +136,8 @@ python scripts/evaluate_qwen21_loras.py --holdout datasets/qwen_edit_pairs_item/
 
 It links the checkpoints into ComfyUI's LoRA folder and writes `contact_sheet.jpg` (source, reference, one column per
 variant), the drawings, and `scores.csv` (CLIP similarity to the reference). Pick the checkpoint that looks best and
-scores above zero-shot, then name it in `scripts/run_batch.sh` with `--category-lora`. If none beats zero-shot, leave
-the category without a LoRA.
+scores above zero-shot, then pass it with `--category-lora`. If none beats zero-shot, leave the category without a
+LoRA.
 
 ## 4. Generate the resource pack
 
