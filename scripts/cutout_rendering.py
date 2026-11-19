@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-import cv2
 import numpy as np
 from PIL import Image
 
-from block_refinement import is_grayscale_source, refine_block_definition, upscaled_source_alpha
+from block_refinement import is_grayscale_source, refine_block_definition
 from mosaic_detection import MOSAIC_LIMIT, mosaic_score
 from purebdcraft_creative import texture_category
 from qwen_cutout_keying import (
@@ -23,13 +22,9 @@ from qwen_cutout_keying import (
     extract_cutout,
     flatten_on_key,
     key_tint,
-    MAX_SILHOUETTE_MISMATCH,
     leaves_source_layout,
-    silhouette_mismatch,
-    silhouette_masks,
     solidify,
     source_opacity,
-    spills_beyond_source,
 )
 from resourcepack_layout import target_size
 from texture_frames import rgb_with_transparency_bleed
@@ -39,11 +34,6 @@ RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
 # above the ceiling is solid, and the range between keeps the antialiased edge.
 NATIVE_ALPHA_FLOOR = 32.0
 NATIVE_ALPHA_CEIL = 224.0
-# Width (output px) of the antialiased edge where a drawing is cut at the grown source silhouette.
-NATIVE_CLIP_EDGE = 1.0
-# A drawing missing at most this share of the source pixels (thin glow, sparse sparkles) is kept with its own shape
-# when no attempt matched the layout; beyond it the drawing is forced into the source outline.
-MAX_PARTIAL_MISMATCH = 0.4
 # Pixels this solid in the drawing lend their colour to the semi-transparent edge.
 NATIVE_SOLID_ALPHA = 0.98
 
@@ -96,12 +86,6 @@ def render_keyed_cutout_frame(
     return None
 
 
-def _sharp_clip_mask(grown: np.ndarray) -> np.ndarray:
-    """The smooth grown silhouette with a sharp, slightly antialiased edge instead of its soft ramp."""
-    inside = (grown >= 0.5).astype(np.float32)
-    return np.clip(cv2.GaussianBlur(inside, (0, 0), NATIVE_CLIP_EDGE), 0.0, 1.0)
-
-
 def _clean_native_alpha(alpha: np.ndarray) -> np.ndarray:
     return np.clip((alpha - NATIVE_ALPHA_FLOOR) / (NATIVE_ALPHA_CEIL - NATIVE_ALPHA_FLOOR), 0.0, 1.0)
 
@@ -129,67 +113,23 @@ def render_native_alpha_cutout_frame(
     render_frame: RenderFrame,
     base_key: str,
     seed_key: str | None,
-    clip_to_source: bool = True,
 ) -> Image.Image:
-    """Render a cutout with a model that draws its own alpha (Qwen-Image-2.1) and keep the source's outer shape.
+    """Render a cutout with a model that draws its own alpha (Qwen-Image-2.1) and keep the shape it drew.
 
-    With ``clip_to_source`` off (item icons) the drawing keeps the shape the model drew: no clip, no layout checks,
-    no source-outline fallback; only the pixel-art redraw applies.
-
-    The drawing's alpha is cleaned, limited to the grown source silhouette, and rejected when the drawing spills far
-    beyond the source or leaves part of it empty; a rejected drawing is redrawn on another seed, and if every
-    attempt fails, the last drawing takes the exact source outline. Partial source opacity (glass) is re-applied.
-    A drawing with a patch of copied pixel art is redrawn on another seed too, and the least pixelated accepted drawing
-    is kept. (A softened source input removed the grid but changed what the object was, so it is not used.)
+    The drawing's alpha is cleaned and used as the outline; the source outline is not imposed (UV sheets and dense
+    surfaces never come here, they take the source alpha). A drawing with a patch of copied pixel art is redrawn on
+    another seed and the least pixelated one is kept. (A softened source input removed the grid but changed what the
+    object was, so it is not used.)
     """
     size = target_size(frame.size, resolution)
-    solid_frame = solidify(frame)
-    grown, source_mask = silhouette_masks(solid_frame, size)
-    clip_mask = _sharp_clip_mask(grown)
-    pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
-    opacity = source_opacity(frame, size)
-    rendered = frame
-    drawn_alpha = np.zeros(size[::-1], dtype=np.float32)
     best: tuple[float, Image.Image] | None = None
-    # Drawing that only missed part of the layout, with its share of missed source pixels.
-    partial: tuple[float, Image.Image] | None = None
-
-    def attempt(model_input: Image.Image, seed: str | None) -> Image.Image | None:
-        nonlocal rendered, drawn_alpha, partial
-        rendered = render_frame(model_input, "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-        drawn_alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
-        if not clip_to_source:
-            return _with_alpha(rendered, drawn_alpha, frame)
-        if spills_beyond_source(drawn_alpha, source_mask, pixel_scale):
-            return None
-        alpha = np.minimum(drawn_alpha, clip_mask)
-        drawing = _with_alpha(rendered, alpha * opacity, frame)
-        missed = silhouette_mismatch(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"), solid_frame)
-        if missed > MAX_SILHOUETTE_MISMATCH:
-            if missed <= MAX_PARTIAL_MISMATCH and (partial is None or missed < partial[0]):
-                partial = (missed, drawing)
-            return None
-        return drawing
-
-    def keep(drawing: Image.Image | None) -> bool:
-        """Remember the drawing; True when it is clean enough to stop."""
-        nonlocal best
-        if drawing is None:
-            return False
+    for index in range(MAX_LAYOUT_ATTEMPTS):
+        seed = seed_key if index == 0 else f"{seed_key or base_key}#layout{index}"
+        rendered = render_frame(frame.convert("RGBA"), "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+        drawing = _with_alpha(rendered, _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32)), frame)
         score = mosaic_score(drawing)
         if best is None or score < best[0]:
             best = (score, drawing)
-        return score <= MOSAIC_LIMIT
-
-    for index in range(MAX_LAYOUT_ATTEMPTS):
-        seed = seed_key if index == 0 else f"{seed_key or base_key}#layout{index}"
-        if keep(attempt(frame.convert("RGBA"), seed)):
-            return best[1]
-    if best is not None:
-        return best[1]
-    if partial is not None:  # it left out thin details (a glow outline); its own shape beats the source's pixels
-        return partial[1]
-    outline = upscaled_source_alpha(frame, size)
-    fallback = np.asarray(outline, dtype=np.float32) / 255.0 if outline is not None else np.ones(size[::-1])
-    # Colours come from what the model drew, never from whatever it left under its transparent pixels.
-    return _with_alpha(rendered, fallback, frame, colour_alpha=drawn_alpha)
+        if score <= MOSAIC_LIMIT:
+            break
+    return best[1]
