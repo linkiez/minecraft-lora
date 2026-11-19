@@ -235,7 +235,12 @@ def render_standard_texture_frames(
         own_outline = is_cutout(frame) and not (is_block_texture and keeps_source_outline(frame))
         if native_alpha and own_outline:
             seed_key = seed_key_for(relative_path, frame_index, frame_count)
-            generated_frames.append(render_native_alpha_cutout_frame(frame, resolution, render_frame, base_key, seed_key))
+            # Icons keep the outline the model drew; blocks and particles stay inside the source silhouette.
+            generated_frames.append(
+                render_native_alpha_cutout_frame(
+                    frame, resolution, render_frame, base_key, seed_key, clip_to_source=not is_item
+                )
+            )
             continue
         # Without native alpha, items are always keyed icons and blocks are keyed unless they keep the outline.
         if not native_alpha and own_outline and (is_item or is_block_texture):

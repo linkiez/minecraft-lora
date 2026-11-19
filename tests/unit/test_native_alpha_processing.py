@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from qwen_texture_processing import process_texture
 
 ITEM = Path("assets/mod/textures/item/gem.png")
+# Particles (like cutout blocks) are clipped to the source silhouette; items keep the shape the model drew.
+PARTICLE = Path("assets/mod/textures/particle/gem.png")
 RED = (200, 40, 40, 255)
 
 
@@ -20,14 +22,14 @@ def write_source(path: Path) -> None:
     frame.save(path)
 
 
-def run(tmp_path: Path, render) -> Image.Image:
+def run(tmp_path: Path, render, relative: Path = ITEM) -> Image.Image:
     write_source(tmp_path / "source.png")
     output_root = tmp_path / "pack"
     process_texture(
-        tmp_path / "source.png", output_root / ITEM, output_root, tmp_path / "refs",
+        tmp_path / "source.png", output_root / relative, output_root, tmp_path / "refs",
         resolution=64, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
     )
-    return Image.open(output_root / ITEM).convert("RGBA")
+    return Image.open(output_root / relative).convert("RGBA")
 
 
 def drawing_like_source(size: int = 64, background_alpha: int = 8, inside_alpha: int = 254) -> Image.Image:
@@ -59,7 +61,7 @@ def test_native_alpha_drawing_that_leaves_the_layout_falls_back_to_the_source_ou
         image.paste((20, 200, 60, 255), (2, 2, 62, 62))  # one big object over the whole tile
         return image
 
-    result = run(tmp_path, render)
+    result = run(tmp_path, render, PARTICLE)
     alpha = np.asarray(result.getchannel("A"))
 
     assert alpha[40, 40] == 255 and alpha[2, 2] == 0 and alpha[20, 20] == 0
@@ -74,10 +76,10 @@ def test_drawing_cut_at_the_silhouette_keeps_a_sharp_edge(tmp_path: Path) -> Non
     write_source(tmp_path / "source.png")
     output_root = tmp_path / "pack"
     process_texture(
-        tmp_path / "source.png", output_root / ITEM, output_root, tmp_path / "refs",
+        tmp_path / "source.png", output_root / PARTICLE, output_root, tmp_path / "refs",
         resolution=1024, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
     )
-    alpha = np.asarray(Image.open(output_root / ITEM).getchannel("A"))[10 * 64, 4 * 64 - 64 : 4 * 64]
+    alpha = np.asarray(Image.open(output_root / PARTICLE).getchannel("A"))[10 * 64, 4 * 64 - 64 : 4 * 64]
 
     assert alpha[0] == 0 and alpha[-1] == 255
     assert np.count_nonzero((alpha > 10) & (alpha < 245)) <= 4  # was an 18 px ramp
@@ -115,10 +117,10 @@ def run_glow_source(tmp_path: Path, render) -> Image.Image:
     frame.save(tmp_path / "source.png")
     output_root = tmp_path / "pack"
     process_texture(
-        tmp_path / "source.png", output_root / ITEM, output_root, tmp_path / "refs",
+        tmp_path / "source.png", output_root / PARTICLE, output_root, tmp_path / "refs",
         resolution=1024, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
     )
-    return Image.open(output_root / ITEM).convert("RGBA")
+    return Image.open(output_root / PARTICLE).convert("RGBA")
 
 
 def test_drawing_that_drops_thin_glow_pixels_keeps_its_own_alpha(tmp_path: Path) -> None:
@@ -132,3 +134,16 @@ def test_drawing_that_drops_thin_glow_pixels_keeps_its_own_alpha(tmp_path: Path)
     visible = result[..., 3] > 0
     assert not (visible & (result[..., 0] > 200) & (result[..., 2] > 200)).any()  # no hidden magenta shows
     assert result[int(1.5 * 64), 8 * 64, 3] == 0 and tuple(result[8 * 64, 8 * 64]) == (20, 200, 60, 255)
+
+
+def test_item_keeps_the_shape_the_model_drew_beyond_the_source_outline(tmp_path: Path) -> None:
+    def render(frame: Image.Image, _: str, __: str, ___: str | None) -> Image.Image:
+        image = drawing_like_source(64)
+        image.paste((20, 200, 60, 254), (12, 8, 16, 56))  # a handle drawn left of the source outline
+        image.paste((20, 200, 60, 254), (52, 4, 60, 60))  # and a thick rim on the right
+        return image
+
+    result = run(tmp_path, render)
+
+    assert result.getpixel((13, 30))[3] == 255 and result.getpixel((57, 30))[3] == 255
+    assert result.getpixel((2, 2))[3] == 0

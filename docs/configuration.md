@@ -127,10 +127,13 @@ cutouts described below; UV-sheet and dense-surface exceptions apply to blocks o
 **Qwen-Image-2.1** (`scripts/qwen21_renderer.py`, `scripts/cutout_rendering.py`). The source goes to the model with its
 alpha, enlarged by `4xNomos8kDAT` inside the workflow, and the prompt is built per category from the texture path
 (the RGBA wording "This is an RGBA image with transparency ... the background is transparent" for transparent
-sources). For a cutout, the drawn alpha is cleaned (below 32 is background, above 224 is solid), limited to the grown
-source silhouette, and checked like a keyed cutout: a drawing that leaves the source layout or spills far beyond it is
-redrawn on another seed, then falls back to the exact source outline. Opaque textures, UV sheets and dense surfaces
-take the source alpha. Blocks still go through the block refinement and the greyscale guard.
+sources). For a cutout, the drawn alpha is cleaned (below 32 is background, above 224 is solid). Item icons keep the
+outline the model drew. Block and particle cutouts are limited to the grown source silhouette with a sharp edge and
+checked like a keyed cutout: a drawing that leaves the source layout or spills far beyond it is redrawn on another
+seed; one that only dropped thin details (a glow outline) keeps its own shape; otherwise it falls back to the exact
+source outline. Any drawing with a patch of copied pixel art (`scripts/mosaic_detection.py`) is redrawn on another
+seed and the least pixelated one is kept. Opaque textures, UV sheets and dense surfaces take the source alpha. Blocks
+still go through the block refinement and the greyscale guard.
 
 The rest of this section describes the `qwen-image-edit-2511` path.
 

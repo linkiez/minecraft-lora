@@ -129,8 +129,12 @@ def render_native_alpha_cutout_frame(
     render_frame: RenderFrame,
     base_key: str,
     seed_key: str | None,
+    clip_to_source: bool = True,
 ) -> Image.Image:
     """Render a cutout with a model that draws its own alpha (Qwen-Image-2.1) and keep the source's outer shape.
+
+    With ``clip_to_source`` off (item icons) the drawing keeps the shape the model drew: no clip, no layout checks,
+    no source-outline fallback; only the pixel-art redraw applies.
 
     The drawing's alpha is cleaned, limited to the grown source silhouette, and rejected when the drawing spills far
     beyond the source or leaves part of it empty; a rejected drawing is redrawn on another seed, and if every
@@ -154,6 +158,8 @@ def render_native_alpha_cutout_frame(
         nonlocal rendered, drawn_alpha, partial
         rendered = render_frame(model_input, "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
         drawn_alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
+        if not clip_to_source:
+            return _with_alpha(rendered, drawn_alpha, frame)
         if spills_beyond_source(drawn_alpha, source_mask, pixel_scale):
             return None
         alpha = np.minimum(drawn_alpha, clip_mask)
