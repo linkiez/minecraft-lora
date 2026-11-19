@@ -435,3 +435,13 @@ def test_resolve_items_selects_entities_by_category(tmp_path: Path) -> None:
     items = resolve_items(discovered, [], False, ["entity"], tmp_path / "refs")
 
     assert [path for path, _ in items] == [Path("assets/mod/textures/entity/cat/red.png")]
+
+
+def test_resolve_items_keeps_referenced_textures_without_a_reference_root(tmp_path: Path) -> None:
+    relative = Path("assets/mod/textures/item/gem.png")
+    (tmp_path / "refs" / relative).parent.mkdir(parents=True)
+    (tmp_path / "refs" / relative).write_bytes(b"png")
+    discovered = {relative: tmp_path / "gem.png"}
+
+    assert resolve_items(discovered, [], False, None, tmp_path / "refs") == []
+    assert resolve_items(discovered, [], False, None, None) == [(relative, tmp_path / "gem.png")]

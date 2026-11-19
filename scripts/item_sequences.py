@@ -85,7 +85,7 @@ def match_anchor(
     sources: dict[Path, Path],
     anchor: Path,
     member: Path,
-    reference_root: Path,
+    reference_root: Path | None,
     normal_strength: float = 2.0,
 ) -> bool:
     """Rebuild a generated sequence frame onto its anchor's drawing; False when it was not (or could not be) changed."""

@@ -8,6 +8,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from generate_pbr_maps import (
+    generate_for_texture,
     DIELECTRIC_F0,
     generate_normal_map,
     generate_specular_map,
@@ -115,3 +116,17 @@ def test_save_image_atomic_uses_umask_based_permissions(tmp_path: Path) -> None:
     current_umask = os.umask(0)
     os.umask(current_umask)
     assert (target.stat().st_mode & 0o777) == (0o666 & ~current_umask)
+
+
+def test_without_a_reference_root_maps_come_from_the_albedo_even_when_the_pack_has_some(tmp_path: Path) -> None:
+    pack, refs = tmp_path / "pack", tmp_path / "refs"
+    albedo = pack / "assets/mod/textures/block/stone.png"
+    albedo.parent.mkdir(parents=True)
+    Image.new("RGB", (16, 16), (120, 120, 120)).save(albedo)
+    reference_normal = refs / "assets/mod/textures/block/stone_n.png"
+    reference_normal.parent.mkdir(parents=True)
+    Image.new("RGB", (16, 16), (255, 0, 0)).save(reference_normal)
+
+    generate_for_texture(albedo, pack, None, 2.0, overwrite=True)
+
+    assert Image.open(pack / "assets/mod/textures/block/stone_n.png").convert("RGB").getpixel((8, 8)) != (255, 0, 0)

@@ -100,13 +100,14 @@ def _is_static(source_path: Path) -> bool:
 def harmonise_pack(
     pack_root: Path,
     sources: dict[Path, Path],
-    reference_root: Path,
+    reference_root: Path | None,
     normal_strength: float = 2.0,
 ) -> int:
     """Harmonise every variant group whose members were all generated into ``pack_root``; returns members changed."""
     groups: dict[str, dict[Path, Path]] = defaultdict(dict)
     for relative_path, source_path in sources.items():
-        generated = (pack_root / relative_path).is_file() and not (reference_root / relative_path).is_file()
+        referenced = reference_root is not None and (reference_root / relative_path).is_file()
+        generated = (pack_root / relative_path).is_file() and not referenced
         if generated and "/textures/block/" in relative_path.as_posix() and _is_static(source_path):
             groups[variant_group_key(relative_path)][relative_path] = source_path
     changed = 0
@@ -125,7 +126,7 @@ def harmonise_member(
     anchor: Path,
     member: Path,
     difference: np.ndarray,
-    reference_root: Path,
+    reference_root: Path | None,
     normal_strength: float = 2.0,
 ) -> bool:
     """Rebuild one generated member onto its anchor's drawing (see ``blend_onto_anchor``) and regenerate its maps.

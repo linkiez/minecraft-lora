@@ -176,7 +176,7 @@ def save_image_atomic(image: Image.Image, path: Path, **save_kwargs: object) -> 
 def generate_for_texture(
     albedo_path: Path,
     pack_root: Path,
-    reference_root: Path,
+    reference_root: Path | None,
     normal_strength: float,
     overwrite: bool,
 ) -> int:
@@ -192,9 +192,10 @@ def generate_for_texture(
     _, _, columns, rows = animation_grid(albedo, metadata)
     frames = split_animation_frames(albedo, metadata)
 
-    normal_reference = reference_path(reference_root, pack_root, normal_path)
+    # Without a reference pack (or for a regenerated texture) the maps always come from this albedo.
+    normal_reference = reference_path(reference_root, pack_root, normal_path) if reference_root else None
     if overwrite or not normal_path.exists():
-        if normal_reference.is_file():
+        if normal_reference is not None and normal_reference.is_file():
             normal = resize_reference(normal_reference, albedo.size, "RGB")
         else:
             normal = assemble_animation_frames(
@@ -202,9 +203,9 @@ def generate_for_texture(
             )
         save_image_atomic(normal, normal_path)
 
-    specular_reference = reference_path(reference_root, pack_root, specular_path)
+    specular_reference = reference_path(reference_root, pack_root, specular_path) if reference_root else None
     if overwrite or not specular_path.exists():
-        if specular_reference.is_file():
+        if specular_reference is not None and specular_reference.is_file():
             specular = resize_reference(specular_reference, albedo.size, "RGBA")
         else:
             specular = assemble_animation_frames(

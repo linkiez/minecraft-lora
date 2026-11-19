@@ -297,7 +297,7 @@ def resolve_items(
     requested_paths: list[str],
     only_qwen: bool,
     only_categories: list[str] | None,
-    reference_root: Path,
+    reference_root: Path | None,
 ) -> list[tuple[Path, Path]]:
     if requested_paths:
         requested = [Path(relative_path) for relative_path in requested_paths]
@@ -311,6 +311,8 @@ def resolve_items(
         items = [(path, source) for path, source in items if texture_category(path) is not None]
     if only_categories:
         items = [(path, source) for path, source in items if selection_category(path) in only_categories]
+    if reference_root is None:  # regenerate everything, including what the reference pack already has
+        return items
     return [(path, source) for path, source in items if not (reference_root / path).is_file()]
 
 
@@ -318,7 +320,7 @@ def process_texture(
     source_path: Path,
     output_path: Path,
     output_root: Path,
-    reference_root: Path,
+    reference_root: Path | None,
     resolution: int,
     normal_strength: float,
     render_frame: RenderFrame,

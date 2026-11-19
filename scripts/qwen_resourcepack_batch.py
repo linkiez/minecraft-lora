@@ -30,6 +30,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reference-root", type=Path, default=Path("texture"))
     parser.add_argument("--expected-reference-root", type=Path, default=Path("texture"))
     parser.add_argument(
+        "--include-referenced",
+        action="store_true",
+        help=(
+            "Also generate textures the reference pack already has, with PBR maps made from the new drawing "
+            "instead of the reference pack's maps."
+        ),
+    )
+    parser.add_argument(
         "--style-reference-root",
         type=Path,
         default=Path("datasets"),
@@ -189,7 +197,7 @@ def main() -> int:
     args = parse_args()
     source_root = args.source_root.resolve()
     output_root = args.output_root.resolve()
-    reference_root = args.reference_root.resolve()
+    reference_root = None if args.include_referenced else args.reference_root.resolve()
     expected_reference_root = args.expected_reference_root.resolve()
     style_reference_root = args.style_reference_root.resolve()
     comfy_root = args.comfy_root.resolve()
