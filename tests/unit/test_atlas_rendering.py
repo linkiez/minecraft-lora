@@ -96,3 +96,13 @@ def test_a_single_island_generic_texture_is_not_an_atlas() -> None:
 
     assert not is_atlas_texture(Path("assets/mod/textures/mob_effect/haste.png"), icon)
     assert not is_atlas_texture(Path("assets/mod/textures/particle/spark.png"), Image.new("RGBA", (16, 16), ORANGE))
+
+
+def test_model_folders_are_atlases_even_when_their_islands_touch() -> None:
+    blob = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+    blob.paste(ORANGE, (0, 0, 40, 20))
+    blob.paste(ORANGE, (10, 20, 30, 32))  # one irregular island, as a chest or armour sheet often is
+
+    assert is_atlas_texture(Path("assets/quark/textures/quark_variant_chests/ancient/left.png"), blob)
+    assert is_atlas_texture(Path("assets/mod/textures/models/armor/robe_layer_1.png"), blob)
+    assert not is_atlas_texture(Path("assets/mod/textures/painting/wind.png"), blob)

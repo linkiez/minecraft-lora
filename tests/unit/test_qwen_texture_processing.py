@@ -445,3 +445,16 @@ def test_resolve_items_keeps_referenced_textures_without_a_reference_root(tmp_pa
 
     assert resolve_items(discovered, [], False, None, tmp_path / "refs") == []
     assert resolve_items(discovered, [], False, None, None) == [(relative, tmp_path / "gem.png")]
+
+
+def test_armour_trims_are_never_generated(tmp_path: Path) -> None:
+    discovered = {
+        Path("assets/mod/textures/trims/color_palettes/ruby.png"): tmp_path / "ruby.png",
+        Path("assets/mod/textures/trims/models/armor/spire.png"): tmp_path / "spire.png",
+        Path("assets/mod/textures/armor/trim/robe_generic.png"): tmp_path / "robe.png",
+        Path("assets/mod/textures/item/gem.png"): tmp_path / "gem.png",
+    }
+
+    items = resolve_items(discovered, [], False, None, None)
+
+    assert [path for path, _ in items] == [Path("assets/mod/textures/item/gem.png")]

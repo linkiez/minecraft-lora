@@ -40,9 +40,13 @@ def is_valid_image(path: Path) -> bool:
     return True
 
 
+# Folders holding interface graphics: vanilla ``gui`` and the ``screens`` some mods use for their own GUI.
+GUI_FOLDERS = frozenset({"gui", "screens"})
+
+
 def is_gui_texture(relative_path: Path) -> bool:
     parts = relative_path.parts
-    return "textures" in parts and "gui" in parts[parts.index("textures") + 1 :]
+    return "textures" in parts and bool(GUI_FOLDERS & set(parts[parts.index("textures") + 1 :]))
 
 
 def is_entity_texture(relative_path: Path) -> bool:

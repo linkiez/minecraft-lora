@@ -30,14 +30,18 @@ ATLAS_BODY = "atlas"
 # A generic texture is an atlas when it has at least this many rectangular islands. One rectangle is an icon, and
 # items or particles made of rectangles (doors, sparkles) are not atlases, so only the generic category is checked.
 MIN_ATLAS_ISLANDS = 2
+# Generic folders that hold model skins; their islands often touch and form one irregular shape.
+ATLAS_FOLDERS = frozenset({"models", "armor", "entities", "mob", "cape", "quark_variant_chests"})
 
 
 def is_atlas_texture(relative_path: Path, frame: Image.Image) -> bool:
-    """True for entity textures and for generic textures laid out as rectangular UV islands (armour, models)."""
+    """True for entity textures and for generic textures that are model skins (by folder or rectangular islands)."""
     if is_entity_texture(relative_path):
         return True
     if texture_category(relative_path) != "texture":
         return False
+    if ATLAS_FOLDERS & set(relative_path.parts):
+        return True
     visible = (np.asarray(frame.convert("RGBA").getchannel("A")) > 0).astype(np.uint8)
     islands = cv2.connectedComponents(visible, connectivity=4)[0] - 1
     return islands >= MIN_ATLAS_ISLANDS and is_uv_sheet(frame)

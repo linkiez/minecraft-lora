@@ -292,6 +292,16 @@ def selection_category(relative_path: Path) -> str | None:
     return "entity" if is_entity_texture(relative_path) else texture_category(relative_path)
 
 
+# Armour trim palettes and masks (``trims/...``, ``armor/trim``): the game recolours them by swapping exact key
+# colours, which any redraw or resampling would break, so the original (or the reference pack's) is kept.
+TRIM_FOLDERS = frozenset({"trims", "trim"})
+
+
+def is_never_generated(relative_path: Path) -> bool:
+    """True for armour trim textures (see ``TRIM_FOLDERS``)."""
+    return bool(TRIM_FOLDERS & set(relative_path.parts))
+
+
 def resolve_items(
     discovered: dict[Path, Path],
     requested_paths: list[str],
@@ -306,7 +316,7 @@ def resolve_items(
             raise FileNotFoundError(f"Textures not found: {', '.join(map(str, missing))}")
         items = [(relative_path, discovered[relative_path]) for relative_path in requested]
     else:
-        items = sorted(discovered.items())
+        items = sorted((path, source) for path, source in discovered.items() if not is_never_generated(path))
     if only_qwen:
         items = [(path, source) for path, source in items if texture_category(path) is not None]
     if only_categories:

@@ -185,3 +185,10 @@ def test_vectorize_structural_frame_honours_palette_colors() -> None:
 
     assert len(reduced.getcolors(maxcolors=4096)) <= 4
     assert len(wider.getcolors(maxcolors=4096)) > 4
+
+
+def test_mod_screens_are_gui_textures() -> None:
+    from qwen_structural_processing import is_gui_texture
+
+    assert is_gui_texture(Path("assets/odyssey/textures/screens/sorcerer_gui_box.png"))
+    assert not is_gui_texture(Path("assets/odyssey/textures/item/screen.png"))
