@@ -16,4 +16,6 @@ exec "${PYTHON:-python3}" -u scripts/qwen_resourcepack_batch.py \
     --steps 4 \
     --lora-strength 1.0 \
     --category-lora item=minecraft-item-qwen-image-21-r16-step00001400_comfyui.safetensors \
+    --category-lora particle=minecraft-particle-qwen-image-21-r16-step00001400_comfyui.safetensors \
+    --category-lora block=minecraft-block-qwen-image-21-r16-step00002400_comfyui.safetensors \
     "$@"
