@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from colour_names import dominant_colour_name
 from purebdcraft_creative import deterministic_seed, texture_category
 from qwen_comfy_renderer import ComfyRenderer
 from qwen_structural_processing import is_entity_texture
@@ -76,13 +77,19 @@ CATEGORY_BODIES = {
 
 
 def qwen21_prompt(
-    relative_path: Path, transparent: bool, bodies: dict[str, str] | None = None, category: str | None = None
+    relative_path: Path,
+    transparent: bool,
+    bodies: dict[str, str] | None = None,
+    category: str | None = None,
+    cover: str | None = None,
 ) -> str:
     """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on.
 
     ``bodies`` overrides ``CATEGORY_BODIES`` for some categories (prompt tuning); ``{name}`` is the texture name.
     ``category`` forces a body (``atlas`` for UV atlases); by default entities use ``atlas``, enchanted books
-    ``enchanted_book`` and the others their texture category.
+    ``enchanted_book`` and the others their texture category. ``cover`` is the source's dominant colour name
+    (``colour_names.dominant_colour_name``); an enchanted book states it, because the model otherwise draws brown
+    leather whatever the source shows.
     """
     name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
     if category is None:
@@ -95,6 +102,8 @@ def qwen21_prompt(
         )
     chosen = {**CATEGORY_BODIES, **(bodies or {})}
     body = chosen.get(category, chosen["block"]).format(name=name)
+    if category == ENCHANTED_BOOK and cover is not None:
+        body = f"{body} The cover is {cover}, as in <image1>; it is not brown leather unless <image1> is brown."
     if category == "atlas":
         return f"{body} {NO_PIXEL_ART}"
     if transparent:
@@ -193,7 +202,7 @@ class Qwen21Renderer:
             workflow = build_qwen21_workflow(
                 self.category_templates.get(texture_category(relative_path) or "", self.template),
                 f"{INPUT_SUBFOLDER}/{name}",
-                qwen21_prompt(relative_path, transparent, self.prompt_bodies, body),
+                qwen21_prompt(relative_path, transparent, self.prompt_bodies, body, dominant_colour_name(rgba)),
                 f"{INPUT_SUBFOLDER}/{name[:-4]}",
                 deterministic_seed(seed_key or frame_key),
                 self.steps,

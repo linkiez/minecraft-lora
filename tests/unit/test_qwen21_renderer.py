@@ -150,3 +150,12 @@ def test_enchanted_books_get_a_prompt_that_keeps_a_rigid_book_shape() -> None:
 
     assert "book" in in_folder and "emblem" in in_folder and "emblem" in by_name
     assert "emblem" not in sword
+
+
+def test_enchanted_book_prompt_names_the_cover_colour_of_the_source() -> None:
+    path = Path("assets/mod/textures/item/enchanted_book/speed.png")
+
+    prompt = qwen21_prompt(path, transparent=True, cover="purple")
+
+    assert "The cover is purple" in prompt
+    assert "The cover is" not in qwen21_prompt(Path("assets/mod/textures/item/sword.png"), True, cover="purple")
