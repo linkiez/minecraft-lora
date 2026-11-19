@@ -63,3 +63,21 @@ def test_native_alpha_drawing_that_leaves_the_layout_falls_back_to_the_source_ou
     alpha = np.asarray(result.getchannel("A"))
 
     assert alpha[40, 40] == 255 and alpha[2, 2] == 0 and alpha[20, 20] == 0
+
+
+def test_drawing_cut_at_the_silhouette_keeps_a_sharp_edge(tmp_path: Path) -> None:
+    def render(frame: Image.Image, _: str, __: str, ___: str | None) -> Image.Image:
+        image = drawing_like_source(1024)
+        image.paste((20, 200, 60, 254), (4 * 64 - 60, 2 * 64, 4 * 64, 14 * 64))  # spills left past the silhouette
+        return image
+
+    write_source(tmp_path / "source.png")
+    output_root = tmp_path / "pack"
+    process_texture(
+        tmp_path / "source.png", output_root / ITEM, output_root, tmp_path / "refs",
+        resolution=1024, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
+    )
+    alpha = np.asarray(Image.open(output_root / ITEM).getchannel("A"))[10 * 64, 4 * 64 - 64 : 4 * 64]
+
+    assert alpha[0] == 0 and alpha[-1] == 255
+    assert np.count_nonzero((alpha > 10) & (alpha < 245)) <= 4  # was an 18 px ramp

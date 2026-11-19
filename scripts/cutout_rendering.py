@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -35,6 +36,8 @@ RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
 # above the ceiling is solid, and the range between keeps the antialiased edge.
 NATIVE_ALPHA_FLOOR = 32.0
 NATIVE_ALPHA_CEIL = 224.0
+# Width (output px) of the antialiased edge where a drawing is cut at the grown source silhouette.
+NATIVE_CLIP_EDGE = 1.0
 # Pixels this solid in the drawing lend their colour to the semi-transparent edge.
 NATIVE_SOLID_ALPHA = 0.98
 
@@ -87,6 +90,12 @@ def render_keyed_cutout_frame(
     return None
 
 
+def _sharp_clip_mask(grown: np.ndarray) -> np.ndarray:
+    """The smooth grown silhouette with a sharp, slightly antialiased edge instead of its soft ramp."""
+    inside = (grown >= 0.5).astype(np.float32)
+    return np.clip(cv2.GaussianBlur(inside, (0, 0), NATIVE_CLIP_EDGE), 0.0, 1.0)
+
+
 def _clean_native_alpha(alpha: np.ndarray) -> np.ndarray:
     return np.clip((alpha - NATIVE_ALPHA_FLOOR) / (NATIVE_ALPHA_CEIL - NATIVE_ALPHA_FLOOR), 0.0, 1.0)
 
@@ -119,6 +128,7 @@ def render_native_alpha_cutout_frame(
     size = target_size(frame.size, resolution)
     solid_frame = solidify(frame)
     grown, source_mask = silhouette_masks(solid_frame, size)
+    clip_mask = _sharp_clip_mask(grown)
     pixel_scale = max(size[0] / max(1, frame.width), size[1] / max(1, frame.height))
     rendered = frame
     for attempt in range(MAX_LAYOUT_ATTEMPTS):
@@ -128,7 +138,7 @@ def render_native_alpha_cutout_frame(
         alpha = _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32))
         if spills_beyond_source(alpha, source_mask, pixel_scale):
             continue
-        alpha = np.minimum(alpha, grown)
+        alpha = np.minimum(alpha, clip_mask)
         if leaves_source_layout(Image.fromarray(np.rint(alpha * 255.0).astype(np.uint8), mode="L"), solid_frame):
             continue
         return _with_alpha(rendered, alpha * source_opacity(frame, size), frame)
