@@ -21,3 +21,14 @@ def test_samples_only_referenced_textures_of_the_category_reproducibly(tmp_path:
 
     assert len(picked) == 3 and picked == sample_textures(discovered, "entity", refs, count=3, seed=1)
     assert all(path.parts[3] == "entity" and int(path.stem[-1]) % 2 == 0 for path in picked)
+
+
+def test_samples_can_be_filtered_by_name_without_needing_a_reference(tmp_path: Path) -> None:
+    discovered = {
+        Path("assets/a/textures/item/enchanted_book/speed.png"): tmp_path / "speed.png",
+        Path("assets/a/textures/item/sword.png"): tmp_path / "sword.png",
+    }
+
+    picked = sample_textures(discovered, "item", None, count=5, seed=0, match="enchanted_book")
+
+    assert picked == [Path("assets/a/textures/item/enchanted_book/speed.png")]

@@ -31,13 +31,24 @@ CURRENT = "current"
 
 
 def sample_textures(
-    discovered: dict[Path, Path], category: str, reference_root: Path, count: int, seed: int
+    discovered: dict[Path, Path],
+    category: str,
+    reference_root: Path | None,
+    count: int,
+    seed: int,
+    match: str | None = None,
 ) -> list[Path]:
-    """``count`` textures of ``category`` that the reference pack has, picked reproducibly from ``seed``."""
+    """``count`` textures of ``category``, picked reproducibly from ``seed``.
+
+    With a ``reference_root`` only textures the reference pack has are candidates; ``match`` keeps only paths that
+    contain it (a family such as ``enchanted_book``).
+    """
     candidates = sorted(
         path
         for path in discovered
-        if selection_category(path) == category and (reference_root / path).is_file()
+        if selection_category(path) == category
+        and (reference_root is None or (reference_root / path).is_file())
+        and (match is None or match in path.as_posix())
     )
     return sorted(random.Random(seed).sample(candidates, min(count, len(candidates))))
 
@@ -51,6 +62,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--source-root", type=Path, default=Path("."))
     parser.add_argument("--reference-root", type=Path, default=Path("texture"))
+    parser.add_argument("--match", help="Only sample paths containing this text (e.g. enchanted_book)")
+    parser.add_argument("--body", help="Prompt body key the variants replace (default: the category's own)")
+    parser.add_argument(
+        "--any-texture",
+        action="store_true",
+        help="Also sample textures the reference pack lacks (no reference column, no CLIP scores)",
+    )
     parser.add_argument("--workflow", type=Path, default=Path("configs/qwen_image_2_1_edit.json"))
     parser.add_argument("--comfy-root", type=Path, default=Path("tools/ComfyUI"))
     parser.add_argument("--api-url", default="http://127.0.0.1:8189")
@@ -62,13 +80,14 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     discovered = discover_textures(args.source_root.resolve())
-    picked = sample_textures(discovered, args.category, args.reference_root, args.samples, args.seed)
+    reference_root = None if args.any_texture else args.reference_root
+    picked = sample_textures(discovered, args.category, reference_root, args.samples, args.seed, args.match)
     variants: dict[str, str | None] = {CURRENT: None, **json.loads(args.variants.read_text(encoding="utf-8"))}
     template = json.loads(args.workflow.read_text(encoding="utf-8"))
     outputs: dict[str, list[Image.Image]] = {}
     for label, body in variants.items():
         # The body key the renderer reads: entities (and generic UV atlases) use the atlas body.
-        key = "atlas" if args.category == "entity" else args.category
+        key = args.body or ("atlas" if args.category == "entity" else args.category)
         renderer = Qwen21Renderer(
             args.api_url, args.comfy_root, template, prompt_bodies=None if body is None else {key: body}
         )
@@ -81,7 +100,11 @@ def main() -> None:
         outputs[label] = [load_frames(pack / relative)[0] for relative in picked]
         print(f"Rendered {label}", flush=True)
     sources = [load_frames(discovered[relative])[0] for relative in picked]
-    references = [load_frames(args.reference_root / relative)[0] for relative in picked]
+    if reference_root is None:
+        rows = [[sources[i], *(images[i] for images in outputs.values())] for i in range(len(picked))]
+        contact_sheet(["source", *outputs], rows).convert("RGB").save(args.output / "contact_sheet.jpg", quality=90)
+        return
+    references = [load_frames(reference_root / relative)[0] for relative in picked]
     similarity = clip_similarity(args.clip_model)
     reference_views = [clip_view(reference, pixel_art=False) for reference in references]
     scores = {

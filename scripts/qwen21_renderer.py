@@ -20,6 +20,8 @@ from qwen_structural_processing import is_entity_texture
 INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
 CACHE_NODE, STYLE_LORA_NODE = "3", "30"
 INPUT_SUBFOLDER = "resourcepack_batch"
+# Enchanted books (an ``enchanted_book`` folder or file name) have their own body; see ``CATEGORY_BODIES``.
+ENCHANTED_BOOK = "enchanted_book"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
 CATEGORY_BODIES = {
     "item": (
@@ -27,6 +29,16 @@ CATEGORY_BODIES = {
         "PureBDCraft style: bold dark contour, smooth antialiased curves, cel shading and clean highlights. Keep the "
         "same object, colours, orientation and outline. Draw the icon a little smaller, centred, with an empty "
         "transparent margin on every side: nothing touches the edges of the image."
+    ),
+    "enchanted_book": (
+        # Tuned on mod enchanted books: the item wording melted the cover and turned the emblem into a 3D object.
+        "Redesign <image1>, the Minecraft enchanted book icon named {name}, as a polished hand-drawn cartoon game "
+        "icon in the PureBDCraft style. It is a closed hardcover book seen from the same angle as <image1>: a firm "
+        "rectangular cover with straight edges and sharp corners, a straight stack of pages, the same bookmark "
+        "ribbon. The symbol on <image1> is a flat emblem printed on the cover, drawn flat on it, not a 3D object. "
+        "Bold dark contour, smooth antialiased lines, cel shading. Keep the same colours, emblem, orientation and "
+        "outline. Draw the icon a little smaller, centred, with an empty transparent margin on every side: nothing "
+        "touches the edges of the image."
     ),
     "block": (
         # Asking to keep every shape "at the same size" made the model copy the source's pixel grid on blocks.
@@ -69,12 +81,18 @@ def qwen21_prompt(
     """Edit instruction for one texture; transparent sources use the RGBA wording the model was trained on.
 
     ``bodies`` overrides ``CATEGORY_BODIES`` for some categories (prompt tuning); ``{name}`` is the texture name.
-    ``category`` forces a body (``atlas`` for UV atlases); by default entities use ``atlas`` and the others their
-    texture category.
+    ``category`` forces a body (``atlas`` for UV atlases); by default entities use ``atlas``, enchanted books
+    ``enchanted_book`` and the others their texture category.
     """
     name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
     if category is None:
-        category = "atlas" if is_entity_texture(relative_path) else texture_category(relative_path) or ""
+        category = (
+            "atlas"
+            if is_entity_texture(relative_path)
+            else ENCHANTED_BOOK
+            if ENCHANTED_BOOK in relative_path.as_posix()
+            else texture_category(relative_path) or ""
+        )
     chosen = {**CATEGORY_BODIES, **(bodies or {})}
     body = chosen.get(category, chosen["block"]).format(name=name)
     if category == "atlas":

@@ -141,3 +141,12 @@ def test_particle_prompt_asks_for_smooth_curves_instead_of_pixel_steps() -> None
     prompt = qwen21_prompt(Path("assets/mod/textures/particle/spark.png"), transparent=True)
 
     assert "stair-stepped pixel edges" in prompt and "no dark outline" in prompt and "spark" in prompt
+
+
+def test_enchanted_books_get_a_prompt_that_keeps_a_rigid_book_shape() -> None:
+    in_folder = qwen21_prompt(Path("assets/mod/textures/item/enchanted_book/speed.png"), transparent=True)
+    by_name = qwen21_prompt(Path("assets/mod/textures/item/enchanted_book_fire.png"), transparent=True)
+    sword = qwen21_prompt(Path("assets/mod/textures/item/sword.png"), transparent=True)
+
+    assert "book" in in_folder and "emblem" in in_folder and "emblem" in by_name
+    assert "emblem" not in sword
