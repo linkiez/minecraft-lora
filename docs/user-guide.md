@@ -178,8 +178,8 @@ python scripts/qwen_resourcepack_batch.py \
 | `block` | Restyled as a flat, tileable face texture. Cutouts keep the outline the model drew; UV sheets and dense surfaces keep the source outline. Animated blocks reuse one render for all frames. |
 | `item` | Restyled as a cartoon icon; the outline is the one the model drew, not the source's. Enchanted books have their own prompt so they stay rigid books with a flat cover emblem. |
 | `particle`, `environment`, other | Restyled with the category prompt; cutouts keep the outline the model drew. Generic textures laid out as a UV atlas (armour, models, flags: two or more rectangular islands) take the entity atlas path. |
-| `entity` | With Qwen-Image-2.1 the UV atlas is redrawn: the islands are extended into the gaps so the model sees no edges to outline, the drawing is cut with the source alpha enlarged without interpolation, and its colours are matched to the source's globally (Lab mean and spread), which fixes hue drift without smearing details across regions. With the 2511 model it is only vectorised (quantised colours, upscaled). PBR maps are generated. |
-| `gui` | Same structural upscale, without PBR maps. |
+| `entity` | With Qwen-Image-2.1 the UV atlas is redrawn: the islands are extended into the gaps so the model sees no edges to outline, the drawing is cut with the source alpha enlarged without interpolation, and its colours are matched to the source's globally (Lab mean and spread), which fixes hue drift without smearing details across regions. With the 2511 model it is only enlarged with Scale2x (`scripts/pixel_art_upscale.py`). PBR maps are generated. |
+| `gui` | Not sent to the model: enlarged with Scale2x, which keeps straight edges, rectangle corners and transparency crisp and smooths only diagonal steps; no PBR maps. Mod `screens` folders count as GUI. |
 
 **Speed and resuming.** With the Lightning LoRA one render takes about 8 seconds on an RTX 4090, and `--workers`
 keeps the GPU busy while the CPU finishes other textures. A texture that already exists in the output folder is

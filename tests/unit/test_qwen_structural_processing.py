@@ -5,11 +5,11 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from qwen_structural_processing import load_source_image, vectorize_structural_frame
+from qwen_structural_processing import load_source_image
 from qwen_texture_processing import process_texture
 
 
-def test_process_texture_upscales_entity_with_antialiased_uv_alpha(tmp_path: Path) -> None:
+def test_process_texture_upscales_entity_with_crisp_uv_alpha(tmp_path: Path) -> None:
     source = tmp_path / "source.png"
     source_image = Image.new("RGBA", (8, 4), (0, 0, 0, 0))
     source_image.paste(Image.new("RGBA", (3, 2), (180, 90, 40, 255)), (1, 1))
@@ -34,45 +34,14 @@ def test_process_texture_upscales_entity_with_antialiased_uv_alpha(tmp_path: Pat
         overwrite=False,
     )
     with Image.open(output) as generated:
-        expected_alpha = source_image.getchannel("A").resize(generated.size, Image.Resampling.LANCZOS)
-        assert generated.getchannel("A").tobytes() == expected_alpha.tobytes()
-        assert any(0 < value < 255 for value in generated.getchannel("A").get_flattened_data())
+        expected_alpha = source_image.getchannel("A").resize(generated.size, Image.Resampling.NEAREST)
+        assert generated.getchannel("A").tobytes() == expected_alpha.tobytes()  # rectangular islands stay exact
     assert render_calls == 0
     assert output.with_name("citizen_n.png").is_file()
     assert output.with_name("citizen_s.png").is_file()
 
 
-def test_process_texture_normalizes_entity_regions_to_vector_palette(tmp_path: Path) -> None:
-    source = tmp_path / "source.png"
-    source_image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    for x in range(3, 13):
-        for y in range(3, 13):
-            source_image.putpixel((x, y), ((x * 17) % 256, (y * 29) % 256, ((x + y) * 13) % 256, 255))
-    source_image.save(source)
-    output_root = tmp_path / "pack"
-    output = output_root / "assets/mod/textures/entity/citizen.png"
-
-    assert process_texture(
-        source,
-        output,
-        output_root,
-        tmp_path / "references",
-        resolution=128,
-        normal_strength=2.0,
-        render_frame=lambda *_: Image.new("RGB", (64, 64)),
-        overwrite=False,
-    )
-    with Image.open(output) as generated:
-        pixels = generated.convert("RGBA").tobytes()
-        visible = {
-            (pixels[offset], pixels[offset + 1], pixels[offset + 2])
-            for offset in range(0, len(pixels), 4)
-            if pixels[offset + 3] > 127
-        }
-        assert len(visible) <= 32
-
-
-def test_process_texture_upscales_gui_with_antialiased_alpha_and_no_pbr(tmp_path: Path) -> None:
+def test_process_texture_upscales_gui_with_crisp_alpha_and_no_pbr(tmp_path: Path) -> None:
     source = tmp_path / "source.png"
     source_image = Image.new("RGBA", (8, 4), (0, 0, 0, 0))
     source_image.paste(Image.new("RGBA", (3, 2), (210, 40, 70, 255)), (1, 1))
@@ -101,9 +70,8 @@ def test_process_texture_upscales_gui_with_antialiased_alpha_and_no_pbr(tmp_path
     with Image.open(output) as generated:
         assert generated.size == (128, 64)
         assert generated.mode == "RGBA"
-        expected_alpha = source_image.getchannel("A").resize(generated.size, Image.Resampling.LANCZOS)
+        expected_alpha = source_image.getchannel("A").resize(generated.size, Image.Resampling.NEAREST)
         assert generated.getchannel("A").tobytes() == expected_alpha.tobytes()
-        assert any(0 < value < 255 for value in generated.getchannel("A").get_flattened_data())
     assert output.read_bytes() != source.read_bytes()
     assert Path(f"{output}.mcmeta").read_bytes() == Path(f"{source}.mcmeta").read_bytes()
     assert not output.with_name("widgets_n.png").exists()
@@ -172,19 +140,6 @@ def test_load_source_image_expands_palette_transparency_to_alpha(tmp_path: Path)
     assert loaded.mode == "RGBA"
     assert loaded.getpixel((0, 0))[3] == 0
     assert loaded.getpixel((1, 1)) == (0, 255, 0, 255)
-
-
-def test_vectorize_structural_frame_honours_palette_colors() -> None:
-    frame = Image.new("RGB", (16, 16))
-    for x in range(16):
-        for y in range(16):
-            frame.putpixel((x, y), (x * 16, y * 16, (x + y) * 8))
-
-    reduced = vectorize_structural_frame(frame, 64, palette_colors=4)
-    wider = vectorize_structural_frame(frame, 64, palette_colors=16)
-
-    assert len(reduced.getcolors(maxcolors=4096)) <= 4
-    assert len(wider.getcolors(maxcolors=4096)) > 4
 
 
 def test_mod_screens_are_gui_textures() -> None:
