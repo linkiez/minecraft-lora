@@ -31,11 +31,12 @@ FACE_ICON = "face_icon"
 BLOCK_SPRITE = "block_sprite"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
 CATEGORY_BODIES = {
+    # No body asks for a margin or a smaller drawing: the model then shrinks the object (a quiver came back at 89 % of
+    # its source size, a sleeping bag at 63 %). Without it the drawings keep the source's size and position.
     "item": (
         "Redesign <image1>, the Minecraft item icon named {name}, as a polished hand-drawn cartoon game icon in the "
         "PureBDCraft style: bold dark contour, smooth antialiased curves, cel shading and clean highlights. Keep the "
-        "same object, colours, orientation and outline. Draw the icon a little smaller, centred, with an empty "
-        "transparent margin on every side: nothing touches the edges of the image."
+        "same object, colours, orientation and outline."
     ),
     "enchanted_book": (
         # Tuned on mod enchanted books: the item wording melted the cover and turned the emblem into a 3D object.
@@ -44,8 +45,7 @@ CATEGORY_BODIES = {
         "rectangular cover with straight edges and sharp corners, a straight stack of pages, the same bookmark "
         "ribbon. The symbol on <image1> is a flat emblem printed on the cover, drawn flat on it, not a 3D object. "
         "Bold dark contour, smooth antialiased lines, cel shading. Keep the same colours, emblem, orientation and "
-        "outline. Draw the icon a little smaller, centred, with an empty transparent margin on every side: nothing "
-        "touches the edges of the image."
+        "outline."
     ),
     "face_icon": (
         # Minecolonies citizen icons (entity_icon): with the generic wording the model drew a whole character in a room.

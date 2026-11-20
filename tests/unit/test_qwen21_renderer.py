@@ -106,11 +106,12 @@ def test_block_prompt_asks_to_redraw_the_square_pixels_smoothly() -> None:
     assert "smooth outlines instead of the square pixels" in prompt and "jukebox side" in prompt
 
 
-def test_item_prompt_asks_for_an_empty_margin_around_the_icon() -> None:
-    prompt = qwen21_prompt(Path("assets/mod/textures/item/sword.png"), transparent=True)
+def test_item_and_book_prompts_do_not_ask_for_a_margin_or_a_smaller_drawing() -> None:
+    """A margin request made the model zoom the object out (a quiver at 89 % of its size); keep the source's size."""
+    for path in ("assets/mod/textures/item/sword.png", "assets/mod/textures/item/enchanted_book_fire.png"):
+        prompt = qwen21_prompt(Path(path), transparent=True)
 
-    assert "empty transparent margin on every side" in prompt and "nothing touches the edges" in prompt
-    assert "position, size" not in prompt
+        assert "margin" not in prompt and "smaller" not in prompt and "touches the edges" not in prompt
 
 
 def test_entity_prompt_describes_a_uv_atlas_not_a_seamless_tile() -> None:
