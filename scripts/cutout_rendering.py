@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 from block_refinement import is_grayscale_source, refine_block_definition
+from layout_registration import register_to_reference
 from mosaic_detection import MOSAIC_LIMIT, mosaic_score
 from purebdcraft_creative import texture_category
 from qwen_cutout_keying import (
@@ -125,7 +126,9 @@ def render_native_alpha_cutout_frame(
     best: tuple[float, Image.Image] | None = None
     for index in range(MAX_LAYOUT_ATTEMPTS):
         seed = seed_key if index == 0 else f"{seed_key or base_key}#layout{index}"
-        rendered = render_frame(frame.convert("RGBA"), "", base_key, seed).convert("RGBA").resize(size, Image.Resampling.LANCZOS)
+        # The model draws the object smaller and off its position; put it back before taking its alpha as the outline.
+        rendered = register_to_reference(render_frame(frame.convert("RGBA"), "", base_key, seed).convert("RGBA"), frame)
+        rendered = rendered.resize(size, Image.Resampling.LANCZOS)
         drawing = _with_alpha(rendered, _clean_native_alpha(np.asarray(rendered.getchannel("A"), dtype=np.float32)), frame)
         score = mosaic_score(drawing)
         if best is None or score < best[0]:

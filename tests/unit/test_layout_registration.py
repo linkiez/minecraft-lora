@@ -7,7 +7,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from atlas_registration import register_to_reference
+from layout_registration import register_to_reference
 
 SIZE = 512
 
@@ -84,3 +84,18 @@ def test_a_transparent_block_sheet_is_aligned_but_an_opaque_tile_is_left_to_tile
 
     assert error(align_to_conditioning(squeezed, reference, sheet), reference) < error(squeezed, reference) / 3
     assert align_to_conditioning(squeezed, reference, tile).tobytes() == squeezed.tobytes()  # a warp would break the seams
+
+
+def test_a_drawing_with_alpha_is_warped_as_a_whole_and_keeps_its_transparency() -> None:
+    reference = layout()
+    ground = np.asarray(reference.convert("RGB"))
+    alpha = np.zeros((SIZE, SIZE), dtype=np.uint8)
+    alpha[:, : SIZE * 3 // 4] = 255  # opaque on the left three quarters only
+    drawing = squeeze(Image.fromarray(np.dstack([ground, alpha]), mode="RGBA"), 0.96, -0.03)
+
+    registered = register_to_reference(drawing, reference)
+
+    assert registered.mode == "RGBA"
+    expected = np.asarray(reference.convert("RGB"), dtype=np.float32)
+    assert np.abs(np.asarray(registered.convert("RGB"), dtype=np.float32) - expected).mean() < 5
+    assert np.asarray(registered.getchannel("A"))[SIZE // 2, SIZE - 8] == 0  # no mirrored ghost of the object at the edge

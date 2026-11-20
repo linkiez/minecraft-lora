@@ -8,7 +8,7 @@ globally (``colour_matching``), because the model drifts in hue and material (an
 minecart wooden). The block refinement's per-pixel anchor was used first: it smeared small bright details (a badge on
 a citizen's shirt) and dark hair across region boundaries.
 The drawing also comes back a few percent narrower than the canvas and moved sideways, which leaves the artwork left
-of its islands, so it is registered to the source layout first (``atlas_registration``).
+of its islands, so it is registered to the source layout first (``layout_registration``).
 The pixel-art redraw used for icons is not applied: island boundaries are short straight edges and score as a mosaic.
 """
 
@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from atlas_registration import register_to_reference
+from layout_registration import register_to_reference
 from block_refinement import is_grayscale_source
 from colour_matching import match_colour_statistics
 from purebdcraft_creative import texture_category
