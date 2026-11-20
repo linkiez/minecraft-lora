@@ -58,6 +58,8 @@ def make_handler(service: ReviewService) -> type[BaseHTTPRequestHandler]:
         def _handle(self, action) -> None:
             try:
                 action()
+            except (BrokenPipeError, ConnectionResetError):
+                return  # the browser closed the tab or cancelled the request; nobody is left to answer
             except (UnknownTexture, FileNotFoundError) as error:
                 self._json(404, {"error": f"Not found: {error}"})
             except ValueError as error:  # includes BadRequest
