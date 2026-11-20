@@ -17,6 +17,7 @@ from colour_names import dominant_colour_name
 from purebdcraft_creative import deterministic_seed, texture_category
 from qwen_comfy_renderer import ComfyRenderer
 from qwen_structural_processing import is_entity_texture
+from texture_groups import folder_context, name_tokens
 
 INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
 CACHE_NODE, STYLE_LORA_NODE = "3", "30"
@@ -93,7 +94,7 @@ def qwen21_prompt(
     (``colour_names.dominant_colour_name``); an enchanted book states it, because the model otherwise draws brown
     leather whatever the source shows.
     """
-    name = relative_path.stem.split("__", 1)[0].replace("_", " ").replace("-", " ")
+    name = " ".join(name_tokens(relative_path.stem.split("__", 1)[0]))
     if category is None:
         category = (
             "atlas"
@@ -106,6 +107,10 @@ def qwen21_prompt(
     body = chosen.get(category, chosen["block"]).format(name=name)
     if category == ENCHANTED_BOOK and cover is not None:
         body = f"{body} The cover is {cover}, as in <image1>; it is not brown leather unless <image1> is brown."
+    # Where the texture lives (mod and folders) tells the model what it is: "entity / citizen / modern".
+    context = folder_context(relative_path)
+    if context:
+        body = f"{body} Context: {context}."
     if category == "atlas":
         return f"{body} {NO_PIXEL_ART}"
     if transparent:

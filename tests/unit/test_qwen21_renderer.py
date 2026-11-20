@@ -165,3 +165,10 @@ def test_atlas_prompt_forbids_adding_faces_that_the_source_does_not_have() -> No
     prompt = qwen21_prompt(Path("assets/minecraft/textures/entity/signs/hanging/oak.png"), transparent=False)
 
     assert "do not add faces" in prompt and "only where <image1> has them" in prompt
+
+
+def test_prompt_gives_the_mod_and_folder_context_and_splits_the_name_into_words() -> None:
+    prompt = qwen21_prompt(Path("assets/minecolonies/textures/entity/citizen/modern/bakerMale1_d.png"), False)
+
+    assert "baker male 1 d" in prompt
+    assert "Context: minecolonies mod, entity / citizen / modern." in prompt
