@@ -56,12 +56,14 @@ CATEGORY_BODIES = {
     ),
     "atlas": (
         # The atlas arrives opaque (islands extended into the gaps), so the model sees surfaces, not objects to outline.
-        # Chosen over a painted variant, which invented fur and faces on the white masks tinted by the game.
+        # Tuned twice: a painted variant invented fur and faces on the white masks tinted by the game, and asking for
+        # "eyes, mouth, markings" put faces and creatures on hanging signs; this one only repaints what is there.
         "Repaint <image1>, the Minecraft texture atlas (UV map) named {name}, as a PureBDCraft cartoon game texture: "
-        "flat bright colours, soft cel shading, smooth shapes, simple clear features (eyes, mouth, markings) drawn "
-        "with clean dark lines. It is a flat UV layout, not a picture of the object: keep every region exactly where "
-        "it is, with the same size and colours, and paint each one as a surface. Keep exactly the same colours and "
-        "materials as <image1>: do not change any hue."
+        "flat bright colours, soft cel shading, smooth shapes and clean lines. It is a flat UV layout, not a picture: "
+        "keep every region exactly where it is, with the same size and colours, and paint each one as the surface it "
+        "already shows (skin, hair, cloth, leather, metal). Paint only what is in <image1>: do not add faces, eyes, "
+        "creatures, plants or objects; eyes and markings appear only where <image1> has them. Keep exactly the same "
+        "colours and materials as <image1>: do not change any hue."
     ),
     "texture": (
         # Generic graphics (effect icons, spells, paintings); the block wording made them flat tiles.

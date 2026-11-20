@@ -159,3 +159,9 @@ def test_enchanted_book_prompt_names_the_cover_colour_of_the_source() -> None:
 
     assert "The cover is purple" in prompt
     assert "The cover is" not in qwen21_prompt(Path("assets/mod/textures/item/sword.png"), True, cover="purple")
+
+
+def test_atlas_prompt_forbids_adding_faces_that_the_source_does_not_have() -> None:
+    prompt = qwen21_prompt(Path("assets/minecraft/textures/entity/signs/hanging/oak.png"), transparent=False)
+
+    assert "do not add faces" in prompt and "only where <image1> has them" in prompt
