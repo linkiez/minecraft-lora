@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageChops
 
 from resourcepack_layout import copy_texture_metadata, target_size
+from texture_groups import texture_group
 from texture_frames import (
     flatten_on_colour,
     material_colour,
@@ -71,15 +72,9 @@ def texture_family_name(relative_path: Path) -> str:
     return "_".join(parts) if parts else stem
 
 
-def seed_key_for(relative_path: Path, frame_index: int, frame_count: int) -> str:
-    family_name = texture_family_name(relative_path)
-    # Variants of a block and frames of an item sequence (bow_pulling_0..2) share one seed.
-    if texture_category(relative_path) in ("block", "item") and family_name != relative_path.stem:
-        return relative_path.with_name(family_name).as_posix()
-    if frame_count > 1:
-        # One seed per animation keeps independently rendered frames as close to each other as possible.
-        return relative_path.as_posix()
-    return f"{relative_path.as_posix()}__frame_{frame_index:04d}"
+def sibling_stems(source_path: Path) -> list[str]:
+    """Stems of the textures next to ``source_path``: the candidates for its group (``texture_groups``)."""
+    return sorted(path.stem for path in source_path.parent.glob("*.png"))
 
 
 def has_internal_alpha_holes(frame: Image.Image) -> bool:
@@ -195,14 +190,14 @@ def render_consistent_animated_block_frames(
     relative_path: Path,
     resolution: int,
     render_frame: RenderFrame,
+    seed_key: str,
 ) -> list[Image.Image]:
-    frame_count = len(frames)
     anchor_source = frames[0]
     anchor_rendered = render_frame(
         block_conditioning_frame(anchor_source),
         prompt_for(relative_path),
         f"{relative_path.as_posix()}__frame_0000",
-        seed_key_for(relative_path, 0, frame_count),
+        seed_key,
     )
     # One render defines the drawn detail; every frame reuses it, is refined exactly once and takes its
     # motion and transparency from its own source frame, so the animation cannot drift between frames.
@@ -232,6 +227,7 @@ def render_standard_texture_frames(
     render_frame: RenderFrame,
     frame_count: int,
     is_block_texture: bool,
+    seed_key: str,
     native_alpha: bool = False,
 ) -> list[Image.Image]:
     generated_frames: list[Image.Image] = []
@@ -241,14 +237,13 @@ def render_standard_texture_frames(
         # UV sheets and dense surfaces keep the exact source outline whatever the model.
         own_outline = is_cutout(frame) and not (is_block_texture and keeps_source_outline(frame))
         if native_alpha and own_outline:
-            seed_key = seed_key_for(relative_path, frame_index, frame_count)
             # Cutouts keep the outline the model drew; only UV sheets and dense surfaces (above) keep the source's.
             generated_frames.append(render_native_alpha_cutout_frame(frame, resolution, render_frame, base_key, seed_key))
             continue
         # Without native alpha, items are always keyed icons and blocks are keyed unless they keep the outline.
         if not native_alpha and own_outline and (is_item or is_block_texture):
             keyed = render_keyed_cutout_frame(
-                frame, relative_path, resolution, render_frame, base_key, seed_key_for(relative_path, frame_index, frame_count)
+                frame, relative_path, resolution, render_frame, base_key, seed_key
             )
             if keyed is not None:
                 generated_frames.append(keyed)
@@ -257,7 +252,7 @@ def render_standard_texture_frames(
             block_conditioning_frame(frame) if is_block_texture else frame,
             prompt_for(relative_path),
             base_key,
-            seed_key_for(relative_path, frame_index, frame_count),
+            seed_key,
         )
         size = target_size(frame.size, resolution)
         rendered_rgb = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
@@ -361,6 +356,8 @@ def process_texture(
     _, _, columns, rows = animation_grid(source, metadata)
     frames = split_animation_frames(source, metadata)
     frame_count = len(frames)
+    # Textures of one group (same mod, folders and name prefix) and every frame of an animation share one seed.
+    seed_key = texture_group(relative_path, sibling_stems(source_path))
     if native_alpha and is_atlas_texture(relative_path, frames[0]):
         generated_frames = [
             render_atlas_frame(
@@ -368,12 +365,14 @@ def process_texture(
                 resolution,
                 render_frame,
                 f"{relative_path.as_posix()}__frame_{index:04d}",
-                seed_key_for(relative_path, index, frame_count),
+                seed_key,
             )
             for index, frame in enumerate(frames)
         ]
     elif is_consistency_anchored_animated_block_texture(relative_path, frames):
-        generated_frames = render_consistent_animated_block_frames(frames, relative_path, resolution, render_frame)
+        generated_frames = render_consistent_animated_block_frames(
+            frames, relative_path, resolution, render_frame, seed_key
+        )
     else:
         generated_frames = render_standard_texture_frames(
             frames,
@@ -382,6 +381,7 @@ def process_texture(
             render_frame,
             frame_count,
             texture_category(relative_path) == "block",
+            seed_key,
             native_alpha,
         )
     output = assemble_animation_frames(generated_frames, columns, rows)

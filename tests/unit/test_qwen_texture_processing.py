@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from qwen_texture_processing import (
     resolve_items,
     process_texture,
-    seed_key_for,
 )
 
 
@@ -401,11 +400,27 @@ def test_fully_translucent_block_without_background_keeps_the_source_opacity(tmp
     assert 100 < alpha.getpixel((32, 32)) < 250
 
 
-def test_animated_non_block_frames_share_one_seed() -> None:
-    path = Path("assets/mod/textures/item/compass.png")
+def test_textures_of_one_name_group_share_a_seed_and_others_do_not(tmp_path: Path) -> None:
+    source_dir = tmp_path / "src"
+    source_dir.mkdir()
+    for name in ("bow_pulling_0", "bow_pulling_2", "clock"):
+        Image.new("RGBA", (16, 16), (90, 60, 30, 255)).save(source_dir / f"{name}.png")
+    seeds: dict[str, str | None] = {}
 
-    assert seed_key_for(path, 0, 8) == seed_key_for(path, 5, 8)
-    assert seed_key_for(path, 0, 1) != seed_key_for(Path("assets/mod/textures/item/clock.png"), 0, 1)
+    def render(frame: Image.Image, _: str, key: str, seed: str | None, **__: str) -> Image.Image:
+        seeds[Path(key.split("__frame_")[0]).stem] = seed
+        return Image.new("RGBA", (64, 64), (90, 60, 30, 255))
+
+    output_root = tmp_path / "pack"
+    for name in ("bow_pulling_0", "bow_pulling_2", "clock"):
+        relative = Path(f"assets/mod/textures/item/{name}.png")
+        process_texture(
+            source_dir / f"{name}.png", output_root / relative, output_root, tmp_path / "refs",
+            resolution=64, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
+        )
+
+    assert seeds["bow_pulling_0"] == seeds["bow_pulling_2"] == "mod/item/bow_pulling"
+    assert seeds["clock"] == "mod/item"
 
 
 def test_resolve_items_accepts_several_categories(tmp_path: Path) -> None:
@@ -418,12 +433,6 @@ def test_resolve_items_accepts_several_categories(tmp_path: Path) -> None:
     items = resolve_items(discovered, [], False, ["block", "item"], tmp_path / "refs")
 
     assert [path.parts[3] for path, _ in items] == ["block", "item"]
-
-
-def test_item_sequence_frames_share_one_seed() -> None:
-    first = seed_key_for(Path("assets/mod/textures/item/bow_pulling_0.png"), 0, 1)
-
-    assert first == seed_key_for(Path("assets/mod/textures/item/bow_pulling_2.png"), 0, 1)
 
 
 def test_resolve_items_selects_entities_by_category(tmp_path: Path) -> None:
