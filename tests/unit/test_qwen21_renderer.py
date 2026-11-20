@@ -179,3 +179,32 @@ def test_entity_icons_get_a_face_portrait_prompt_without_seamless_tiling() -> No
 
     assert "face" in prompt and "do not draw a body" in prompt.lower()
     assert "seamless" not in prompt
+
+
+def test_block_sprites_get_the_plant_prompt_but_dense_blocks_keep_the_block_prompt(tmp_path: Path) -> None:
+    renderer = Qwen21Renderer("http://example.test", tmp_path, TEMPLATE, steps=4)
+    prompts: list[str] = []
+    output = tmp_path / "output" / "result.png"
+    output.parent.mkdir(parents=True)
+
+    def request_json(path: str, payload: dict | None = None) -> dict:
+        prompts.append(payload["prompt"]["8"]["inputs"]["prompt"])
+        return {"prompt_id": "p"}
+
+    def wait_for_history(_: str) -> dict:
+        Image.new("RGBA", (32, 32), (10, 20, 30, 0)).save(output)
+        return {"outputs": {"11": {"images": [{"filename": "result.png"}]}}}
+
+    renderer.client.request_json = request_json
+    renderer.client.wait_for_history = wait_for_history
+    sapling = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    sapling.paste((90, 60, 30, 255), (7, 8, 9, 15))  # stem
+    for x, y in ((4, 3), (10, 3), (6, 6), (9, 5), (3, 7), (11, 7)):  # scattered leaves
+        sapling.paste((40, 140, 40, 255), (x, y, x + 2, y + 2))
+    glass = Image.new("RGBA", (16, 16), (200, 220, 230, 120))
+
+    renderer(sapling, "", "assets/mod/textures/block/oak_sapling.png__frame_0000", None)
+    renderer(glass, "", "assets/mod/textures/block/glass.png__frame_0000", None)
+
+    assert "leaf, petal, stem" in prompts[0]
+    assert "leaf, petal, stem" not in prompts[1] and "flat texture" in prompts[1]

@@ -16,6 +16,7 @@ from PIL import Image
 from colour_names import dominant_colour_name
 from purebdcraft_creative import deterministic_seed, texture_category
 from qwen_comfy_renderer import ComfyRenderer
+from qwen_cutout_keying import keeps_source_outline
 from qwen_structural_processing import is_entity_texture
 from texture_groups import folder_context, is_face_icon, name_tokens
 
@@ -26,6 +27,8 @@ INPUT_SUBFOLDER = "resourcepack_batch"
 ENCHANTED_BOOK = "enchanted_book"
 # Face portraits of mob or citizen icons (``texture_groups.is_face_icon``) have their own body.
 FACE_ICON = "face_icon"
+# Block cutouts that keep the outline the model draws (plants, flowers); dense surfaces keep the block body.
+BLOCK_SPRITE = "block_sprite"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
 CATEGORY_BODIES = {
     "item": (
@@ -51,6 +54,13 @@ CATEGORY_BODIES = {
         "eyes, eyebrows, mouth, skin, hair and any hat exactly where they are, with the same colours, redrawn with "
         "smooth shapes, clean lines and soft cel shading. Do not draw a body, a room, a box, a frame or a background "
         "scene; only the face fills the image."
+    ),
+    "block_sprite": (
+        # Cutout blocks (saplings, flowers, rails): the flat-texture block wording merged their leaves into blobs.
+        "Redraw <image1>, the Minecraft block sprite named {name}, as a PureBDCraft cartoon illustration: each leaf, "
+        "petal, stem and twig of <image1> redrawn as a clean smooth shape with a thin darker outline and simple "
+        "two-tone shading, same colours, same positions, same overall silhouette and size. Do not merge the leaves "
+        "into blobs and do not add new plants or objects; the background stays transparent."
     ),
     "block": (
         # Asking to keep every shape "at the same size" made the model copy the source's pixel grid on blocks.
@@ -213,6 +223,8 @@ class Qwen21Renderer:
         rgba = frame.convert("RGBA")
         relative_path = Path(frame_key.split("__frame_", 1)[0])
         transparent = rgba.getchannel("A").getextrema()[0] < 255
+        if body is None and transparent and texture_category(relative_path) == "block" and not keeps_source_outline(rgba):
+            body = BLOCK_SPRITE  # a cutout drawn on transparency, not a dense surface or a UV sheet
         name = f"{uuid.uuid4().hex}.png"
         staged = self.comfy_root / "input" / INPUT_SUBFOLDER / name
         produced: Path | None = None
