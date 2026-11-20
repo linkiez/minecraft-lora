@@ -335,7 +335,12 @@ def process_texture(
     render_frame: RenderFrame,
     overwrite: bool,
     native_alpha: bool = False,
+    seed_salt: str = "",
 ) -> bool:
+    """Generate one texture (and its PBR maps) into ``output_path``; False when it already existed.
+
+    ``seed_salt`` is appended to the texture's group seed to draw it again with a different seed (the review UI).
+    """
     relative_path = output_path.relative_to(output_root)
     # With a model that keeps the atlas layout, entities are redrawn; otherwise they are only vectorised.
     entity = native_alpha and is_entity_texture(relative_path)
@@ -362,6 +367,8 @@ def process_texture(
     frame_count = len(frames)
     # Textures of one group (same mod, folders and name prefix) and every frame of an animation share one seed.
     seed_key = texture_group(relative_path, sibling_stems(source_path))
+    if seed_salt:
+        seed_key = f"{seed_key}#seed{seed_salt}"
     if native_alpha and is_atlas_texture(relative_path, frames[0]):
         generated_frames = [
             render_atlas_frame(

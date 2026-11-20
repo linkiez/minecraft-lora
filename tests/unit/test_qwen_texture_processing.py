@@ -487,3 +487,24 @@ def test_face_icons_keep_the_source_skin_tone_when_the_model_lightens_it(tmp_pat
 
     red, green, blue = Image.open(output_root / relative).convert("RGB").getpixel((32, 32))
     assert abs(red - 90) <= 12 and abs(green - 55) <= 12 and abs(blue - 35) <= 12
+
+
+def test_a_seed_salt_changes_the_seed_and_no_salt_keeps_the_group_seed(tmp_path: Path) -> None:
+    source = tmp_path / "gem.png"
+    Image.new("RGBA", (16, 16), (90, 60, 30, 255)).save(source)
+    relative = Path("assets/mod/textures/item/gem.png")
+    seeds: list[str | None] = []
+
+    def render(frame: Image.Image, _: str, __: str, seed: str | None, **___: str) -> Image.Image:
+        seeds.append(seed)
+        return Image.new("RGBA", (64, 64), (90, 60, 30, 255))
+
+    for index, salt in enumerate(("", "7", "8")):
+        output_root = tmp_path / f"pack{index}"
+        process_texture(
+            source, output_root / relative, output_root, None, resolution=64, normal_strength=2.0,
+            render_frame=render, overwrite=False, native_alpha=True, seed_salt=salt,
+        )
+
+    assert seeds[0] == "mod/item"
+    assert seeds[1] == "mod/item#seed7" and seeds[2] == "mod/item#seed8"
