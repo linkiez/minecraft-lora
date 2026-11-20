@@ -7,6 +7,8 @@ alpha enlarged without interpolation (the islands stay pixel-exact), and its col
 globally (``colour_matching``), because the model drifts in hue and material (an orange cat came back red, an iron
 minecart wooden). The block refinement's per-pixel anchor was used first: it smeared small bright details (a badge on
 a citizen's shirt) and dark hair across region boundaries.
+The drawing also comes back a few percent narrower than the canvas and moved sideways, which leaves the artwork left
+of its islands, so it is registered to the source layout first (``atlas_registration``).
 The pixel-art redraw used for icons is not applied: island boundaries are short straight edges and score as a mosaic.
 """
 
@@ -19,6 +21,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from atlas_registration import register_to_reference
 from block_refinement import is_grayscale_source
 from colour_matching import match_colour_statistics
 from purebdcraft_creative import texture_category
@@ -78,11 +81,13 @@ def render_atlas_frame(
     Returns
     -------
     PIL.Image.Image
-        RGBA drawing; its alpha is the source alpha enlarged with nearest-neighbour sampling.
+        RGBA drawing, aligned to the source layout; its alpha is the source alpha enlarged with nearest-neighbour
+        sampling.
     """
     size = target_size(frame.size, resolution)
-    rendered = render_frame(opaque_atlas(frame), "", base_key, seed_key, body=ATLAS_BODY)
-    drawing = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+    opaque = opaque_atlas(frame)
+    rendered = render_frame(opaque, "", base_key, seed_key, body=ATLAS_BODY)
+    drawing = register_to_reference(rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS), opaque)
     corrected = match_colour_statistics(drawing, frame)
     if is_grayscale_source(frame):  # a mask tinted by the game: any hue would corrupt the tint
         corrected = corrected.convert("L").convert("RGB")

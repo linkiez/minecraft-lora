@@ -126,3 +126,34 @@ def test_colour_correction_does_not_spread_a_small_bright_detail_onto_its_neighb
     far = result[20, 20]
 
     assert np.abs(beside - far).max() <= 3  # no yellow halo around the badge
+
+
+def test_artwork_the_model_moved_sideways_is_put_back_under_its_islands(tmp_path: Path) -> None:
+    """The model returns the layout narrower and shifted left; each island must still get its own colour."""
+    import cv2
+
+    colours = [(220, 40, 40), (40, 200, 60), (60, 80, 230), (230, 210, 40), (200, 60, 200), (40, 210, 210)]
+    boxes = [(2, 2, 14, 12), (18, 2, 30, 12), (34, 2, 46, 12), (2, 18, 14, 30), (18, 18, 30, 30), (34, 18, 46, 30)]
+    atlas = Image.new("RGBA", (48, 32), (0, 0, 0, 0))
+    for colour, box in zip(colours, boxes):
+        atlas.paste((*colour, 255), box)
+    atlas.save(tmp_path / "source.png")
+
+    def render(frame: Image.Image, *_: str | None, **__: str) -> Image.Image:
+        canvas = np.asarray(frame.convert("RGB").resize((768, 512), Image.Resampling.NEAREST))
+        matrix = np.array([[0.9, 0, -0.08 * 768], [0, 1, 0]], dtype=np.float32)
+        squeezed = cv2.warpAffine(canvas, matrix, (768, 512), flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_REPLICATE)
+        return Image.fromarray(squeezed)
+
+    output_root = tmp_path / "pack"
+    process_texture(
+        tmp_path / "source.png", output_root / ENTITY, output_root, tmp_path / "refs",
+        resolution=256, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
+    )
+    result = np.asarray(Image.open(output_root / ENTITY).convert("RGB")).astype(int)
+    scale = result.shape[1] // 48
+
+    for colour, (left, top, right, bottom) in zip(colours, boxes):
+        for column in (left + 1, right - 2):  # just inside both vertical edges, where a shift shows first
+            probe = result[(top + bottom) // 2 * scale, column * scale + scale // 2]
+            assert np.abs(probe - np.array(colour)).max() < 40, (colour, column, probe)
