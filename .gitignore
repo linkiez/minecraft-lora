@@ -27,3 +27,5 @@ tools/ComfyUI/
 tools/musubi-tuner/
 
 .DS_Store
+# Browser automation output
+.playwright-mcp/

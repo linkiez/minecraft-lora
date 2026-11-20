@@ -1,0 +1,11 @@
+// Transparency checkerboard with fixed greys: it must read the same in light and dark mode.
+@mixin checkerboard($size: 16px) {
+  background-color: #c8c8c8;
+  background-image:
+    linear-gradient(45deg, #969696 25%, transparent 25%, transparent 75%, #969696 75%),
+    linear-gradient(45deg, #969696 25%, transparent 25%, transparent 75%, #969696 75%);
+  background-size: $size $size;
+  background-position:
+    0 0,
+    calc($size / 2) calc($size / 2);
+}

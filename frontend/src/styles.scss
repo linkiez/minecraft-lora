@@ -1,0 +1,16 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--p-surface-0);
+  color: var(--p-text-color);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background: var(--p-surface-950);
+  }
+}

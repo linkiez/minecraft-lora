@@ -1,0 +1,90 @@
+<p-dialog
+  [visible]="true"
+  [modal]="true"
+  [dismissableMask]="true"
+  [header]="name()"
+  [style]="{ width: 'min(96vw, 1100px)' }"
+  (onHide)="closed.emit()"
+>
+  <p class="location">{{ location() }}</p>
+
+  <div class="panes">
+    <figure>
+      <img class="pixelated" [src]="sourceUrl()" [alt]="'Fonte: ' + name()" />
+      <figcaption>Fonte</figcaption>
+    </figure>
+
+    <figure>
+      @if (candidateUrl(); as candidate) {
+        <p-imagecompare class="compare" ariaLabel="Arraste para comparar a textura atual com a candidata">
+          <ng-template #left>
+            @if (generated()) {
+              <img [src]="currentUrl()" [alt]="'Atual: ' + name()" />
+            } @else {
+              <p class="placeholder">Ainda não gerada</p>
+            }
+          </ng-template>
+          <ng-template #right>
+            <img [src]="candidate" [alt]="'Candidata ' + selectedSeed() + ': ' + name()" />
+          </ng-template>
+        </p-imagecompare>
+        <figcaption>Atual (esquerda) × candidata {{ selectedSeed() }} (direita)</figcaption>
+      } @else if (generated()) {
+        <img [src]="currentUrl()" [alt]="'Atual: ' + name()" />
+        <figcaption>Atual</figcaption>
+      } @else {
+        <p class="placeholder">Ainda não gerada</p>
+        <figcaption>Atual</figcaption>
+      }
+    </figure>
+  </div>
+
+  @if (item().candidates.length) {
+    <nav class="candidates" aria-label="Candidatas desta textura">
+      <h3>Candidatas</h3>
+      <ul>
+        @for (seed of item().candidates; track seed) {
+          <li>
+            <p-button
+              [label]="'Semente ' + seed"
+              size="small"
+              [outlined]="seed !== selectedSeed()"
+              [attr.aria-pressed]="seed === selectedSeed()"
+              (onClick)="selectedSeed.set(seed)"
+            />
+          </li>
+        }
+      </ul>
+      @if (selectedSeed(); as seed) {
+        <p-button label="Aceitar candidata" icon="pi pi-check" severity="success" size="small" [disabled]="busy()" (onClick)="accept(seed)" />
+        <p-button label="Descartar" icon="pi pi-trash" severity="danger" outlined size="small" [disabled]="busy()" (onClick)="discard(seed)" />
+      }
+    </nav>
+  }
+
+  <form class="regenerate" aria-label="Regenerar com outra semente" (submit)="$event.preventDefault(); regenerate()">
+    <div class="field">
+      <label for="seed">Semente (vazio sorteia uma nova)</label>
+      <p-inputnumber
+        inputId="seed"
+        [ngModel]="seedToTry()"
+        [ngModelOptions]="{ standalone: true }"
+        (ngModelChange)="seedToTry.set($event)"
+        [useGrouping]="false"
+        [min]="0"
+        [max]="2147483647"
+        placeholder="aleatória"
+      />
+    </div>
+    <p-button
+      type="submit"
+      label="Regenerar"
+      icon="pi pi-refresh"
+      [loading]="busy()"
+      [disabled]="!item().regenerable || busy()"
+    />
+    @if (!item().regenerable) {
+      <p class="hint">Texturas de interface são só ampliadas: não usam semente.</p>
+    }
+  </form>
+</p-dialog>

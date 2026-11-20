@@ -1,0 +1,26 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 11rem;
+
+  label {
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  &.grow {
+    flex: 1 1 18rem;
+  }
+
+  input {
+    width: 100%;
+  }
+}

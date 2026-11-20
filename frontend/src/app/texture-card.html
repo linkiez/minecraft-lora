@@ -1,0 +1,39 @@
+<article class="card">
+  <header>
+    <h2 class="name" [title]="item().path">{{ name() }}</h2>
+    <p class="location">{{ location() }}</p>
+  </header>
+
+  <div class="pair">
+    <figure>
+      <img class="pixelated" [src]="sourceUrl()" [alt]="'Fonte: ' + name()" [width]="side" [height]="side" loading="lazy" />
+      <figcaption>Fonte</figcaption>
+    </figure>
+    <figure>
+      @if (generated()) {
+        <img [src]="generatedUrl()" [alt]="'Gerada: ' + name()" [width]="side" [height]="side" loading="lazy" />
+      } @else {
+        <p class="placeholder">Ainda não gerada</p>
+      }
+      <figcaption>Gerada</figcaption>
+    </figure>
+  </div>
+
+  <footer>
+    <p-tag [value]="categoryLabel()" severity="secondary" />
+    @if (item().candidates.length) {
+      <p-tag [value]="candidateLabel()" severity="info" />
+    }
+    <span class="spacer"></span>
+    <p-button label="Comparar" icon="pi pi-clone" size="small" severity="secondary" (onClick)="open.emit()" />
+    <p-button
+      label="Regenerar"
+      icon="pi pi-refresh"
+      size="small"
+      [loading]="busy()"
+      [disabled]="!item().regenerable || busy()"
+      [title]="item().regenerable ? 'Desenhar de novo com outra semente' : 'Interface só é ampliada: não usa semente'"
+      (onClick)="regenerate.emit()"
+    />
+  </footer>
+</article>

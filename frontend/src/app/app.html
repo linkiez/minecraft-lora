@@ -1,0 +1,51 @@
+<header class="topbar">
+  <h1>Revisão de texturas</h1>
+  <p>Compare a fonte com a textura gerada e desenhe de novo com outra semente.</p>
+</header>
+
+<main>
+  <app-texture-filters [filters]="store.filters()" (changed)="store.setFilters($event)" />
+
+  @if (store.error(); as message) {
+    <p class="error" role="alert">Não foi possível carregar as texturas: {{ message }}</p>
+  }
+
+  <section class="results" aria-label="Texturas" [attr.aria-busy]="store.loading()">
+    @if (store.loading()) {
+      <p-progress-spinner class="spinner" strokeWidth="4" ariaLabel="Carregando texturas" />
+    }
+    @if (store.items().length) {
+      <ul class="grid">
+        @for (item of store.items(); track item.path) {
+          <li>
+            <app-texture-card
+              [item]="item"
+              [version]="store.version(item.path)"
+              [busy]="busy().has(item.path)"
+              (open)="open(item)"
+              (regenerate)="regenerate(item)"
+            />
+          </li>
+        }
+      </ul>
+    } @else if (!store.loading() && !store.error()) {
+      <p class="empty">Nenhuma textura encontrada com esses filtros.</p>
+    }
+  </section>
+
+  <p-paginator
+    [first]="store.first()"
+    [rows]="store.pageSize()"
+    [totalRecords]="store.total()"
+    [rowsPerPageOptions]="pageSizes"
+    [showCurrentPageReport]="true"
+    currentPageReportTemplate="{first}–{last} de {totalRecords}"
+    (onPageChange)="changePage($event)"
+  />
+</main>
+
+@if (detail(); as item) {
+  <app-texture-detail [item]="item" (closed)="close()" />
+}
+
+<p-toast position="bottom-right" />

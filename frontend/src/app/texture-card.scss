@@ -1,0 +1,85 @@
+@use 'checker' as *;
+
+:host {
+  display: block;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  height: 100%;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--p-content-border-radius);
+  background: var(--p-content-background);
+  color: var(--p-content-color);
+}
+
+.name {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.location {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--p-text-muted-color);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+figcaption {
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--p-text-muted-color);
+}
+
+img,
+.placeholder {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 4px;
+  @include checkerboard;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+.placeholder {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--p-text-muted-color);
+  background: var(--p-content-hover-background);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: auto;
+}
+
+.spacer {
+  flex: 1;
+}

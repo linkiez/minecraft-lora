@@ -254,6 +254,13 @@ python scripts/compare_expected_result.py --relative-path assets/minecraft/textu
   --reference-root texture --output-root output/resourcepack_1024x_pbr
 ```
 
+## Reviewing the generated pack
+
+`scripts/run_review.sh` opens a local review screen (Angular + PrimeNG, see `frontend/README.md`): a grid with each
+source beside its generated texture, a larger comparison with a current-versus-candidate slider, and a button to draw a
+texture again with another seed. A regeneration is saved as a candidate outside the pack and only replaces the texture
+(and its PBR maps) when you accept it. GUI textures are only enlarged, so they have no seed to change.
+
 ## Known limitations
 
 - Generation quality depends on the LoRAs and on how many reference-pack pairs you train on.

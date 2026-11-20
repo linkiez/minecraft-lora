@@ -1,0 +1,41 @@
+<form class="filters" role="search" aria-label="Filtros de texturas" (submit)="$event.preventDefault()">
+  <div class="field">
+    <label for="filter-category">Categoria</label>
+    <p-select
+      inputId="filter-category"
+      [options]="categories"
+      optionLabel="label"
+      optionValue="value"
+      [ngModel]="filters().category"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="changed.emit({ category: $event })"
+    />
+  </div>
+  <div class="field">
+    <label for="filter-status">Estado</label>
+    <p-select
+      inputId="filter-status"
+      [options]="statuses"
+      optionLabel="label"
+      optionValue="value"
+      [ngModel]="filters().status"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="changed.emit({ status: $event })"
+    />
+  </div>
+  <div class="field grow">
+    <label for="filter-search">Buscar pelo caminho</label>
+    <p-iconfield>
+      <p-inputicon class="pi pi-search" />
+      <input
+        pInputText
+        id="filter-search"
+        type="search"
+        autocomplete="off"
+        placeholder="ex.: crossbow, citizen, oak_log"
+        [value]="filters().search"
+        (input)="onSearch($event)"
+      />
+    </p-iconfield>
+  </div>
+</form>
