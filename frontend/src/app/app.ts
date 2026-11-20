@@ -1,22 +1,22 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MessageService } from 'primeng/api';
-import { PaginatorState, Paginator } from 'primeng/paginator';
+import { Button } from 'primeng/button';
 import { ProgressSpinner } from 'primeng/progressspinner';
 import { Toast } from 'primeng/toast';
 
+import { InView } from './in-view';
 import { TextureItem } from './texture';
 import { TextureCard } from './texture-card';
 import { TextureDetail } from './texture-detail';
 import { TextureFiltersBar } from './texture-filters';
 import { errorMessage, TextureStore } from './texture-store';
 
-const PAGE_SIZES = [12, 24, 48, 96];
 const TOAST_LIFE_MS = 5000;
 
 /** Review screen: filters, a grid of source-versus-generated cards and the detail dialog. */
 @Component({
   selector: 'app-root',
-  imports: [TextureFiltersBar, TextureCard, TextureDetail, Paginator, ProgressSpinner, Toast],
+  imports: [TextureFiltersBar, TextureCard, TextureDetail, InView, Button, ProgressSpinner, Toast],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -24,7 +24,6 @@ export class App {
   protected readonly store = inject(TextureStore);
   private readonly messages = inject(MessageService);
 
-  protected readonly pageSizes = PAGE_SIZES;
   /** Paths being regenerated from the grid right now. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   private readonly detailPath = signal<string | null>(null);
@@ -34,10 +33,6 @@ export class App {
 
   constructor() {
     this.store.load();
-  }
-
-  protected changePage(state: PaginatorState): void {
-    this.store.setPage((state.page ?? 0) + 1, state.rows ?? this.store.pageSize());
   }
 
   protected open(item: TextureItem): void {

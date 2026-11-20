@@ -6,14 +6,7 @@
 <main>
   <app-texture-filters [filters]="store.filters()" (changed)="store.setFilters($event)" />
 
-  @if (store.error(); as message) {
-    <p class="error" role="alert">Não foi possível carregar as texturas: {{ message }}</p>
-  }
-
   <section class="results" aria-label="Texturas" [attr.aria-busy]="store.loading()">
-    @if (store.loading()) {
-      <p-progress-spinner class="spinner" strokeWidth="4" ariaLabel="Carregando texturas" />
-    }
     @if (store.items().length) {
       <ul class="grid">
         @for (item of store.items(); track item.path) {
@@ -31,17 +24,22 @@
     } @else if (!store.loading() && !store.error()) {
       <p class="empty">Nenhuma textura encontrada com esses filtros.</p>
     }
-  </section>
 
-  <p-paginator
-    [first]="store.first()"
-    [rows]="store.pageSize()"
-    [totalRecords]="store.total()"
-    [rowsPerPageOptions]="pageSizes"
-    [showCurrentPageReport]="true"
-    currentPageReportTemplate="{first}–{last} de {totalRecords}"
-    (onPageChange)="changePage($event)"
-  />
+    @if (store.loading()) {
+      <p-progress-spinner class="spinner" strokeWidth="4" ariaLabel="Carregando texturas" />
+    } @else if (store.error(); as message) {
+      <div class="error" role="alert">
+        <p>Não foi possível carregar as texturas: {{ message }}</p>
+        <p-button label="Tentar de novo" icon="pi pi-refresh" size="small" severity="secondary" (onClick)="store.retry()" />
+      </div>
+    } @else if (store.hasMore()) {
+      <div class="sentinel" appInView (inView)="store.loadMore()"></div>
+    }
+
+    @if (store.items().length) {
+      <p class="count" aria-live="polite">{{ store.items().length }} de {{ store.total() }} texturas</p>
+    }
+  </section>
 </main>
 
 @if (detail(); as item) {

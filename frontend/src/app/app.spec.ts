@@ -20,7 +20,7 @@ function setup() {
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(App);
   fixture.detectChanges();
-  http.expectOne((r) => r.url === '/api/textures').flush({ total: 2, page: 1, size: 24, items: ITEMS });
+  http.expectOne((r) => r.url === '/api/textures').flush({ total: 2, page: 1, size: 48, items: ITEMS });
   fixture.detectChanges();
   return { fixture, http, element: fixture.nativeElement as HTMLElement };
 }

@@ -16,7 +16,7 @@ Ou separado:
 cd frontend && npm install && npm start        # interface; o proxy encaminha /api para a API
 ```
 
-- **Grade**: filtros por categoria, estado (gerada/pendente) e busca pelo caminho; paginação de 12 a 96 por página.
+- **Grade**: filtros por categoria, estado (gerada/pendente) e busca pelo caminho; rolagem infinita: 48 texturas por vez, a próxima página carrega ao chegar perto do fim da lista, e as imagens só carregam quando entram na tela.
 - **Comparar**: fonte à esquerda; à direita a textura atual e, quando existe candidata, um controle deslizante
   atual × candidata.
 - **Regenerar**: sorteia uma semente nova (ou use a que digitar). O resultado é uma **candidata** gravada em

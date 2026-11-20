@@ -26,7 +26,6 @@ main {
 }
 
 .results {
-  position: relative;
   min-height: 12rem;
 }
 
@@ -40,21 +39,34 @@ main {
 }
 
 .spinner {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--p-content-background) 55%, transparent);
+  padding: 1.5rem;
+}
+
+.sentinel {
+  height: 1px;
 }
 
 .empty,
-.error {
+.error,
+.count {
   padding: 1rem;
   text-align: center;
   color: var(--p-text-muted-color);
 }
 
 .error {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
   color: var(--p-red-600);
+
+  p {
+    margin: 0;
+  }
+}
+
+.count {
+  margin: 0;
 }

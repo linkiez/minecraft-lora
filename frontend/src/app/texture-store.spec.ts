@@ -15,7 +15,7 @@ const GEM: TextureItem = {
 };
 
 function page(items: TextureItem[], total = items.length): TexturePage {
-  return { total, page: 1, size: 24, items };
+  return { total, page: 1, size: 48, items };
 }
 
 function setup() {
@@ -39,13 +39,59 @@ describe('TextureStore', () => {
     expect(store.loading()).toBe(false);
   });
 
-  it('goes back to the first page when a filter changes', () => {
-    const { store, http, flushList } = setup();
-    store.setPage(3, 24);
-    flushList([]);
+  it('appends the next page when more is requested', () => {
+    const { store, http } = setup();
+    store.load();
+    http.expectOne((r) => r.url === '/api/textures').flush(page([GEM], 2));
+
+    store.loadMore();
+    const request = http.expectOne((r) => r.url === '/api/textures');
+    expect(request.request.params.get('page')).toBe('2');
+    request.flush(page([{ ...GEM, path: 'second.png' }, GEM], 2));
+
+    expect(store.items().map((item) => item.path)).toEqual([GEM.path, 'second.png']);
+    expect(store.hasMore()).toBe(false);
+    store.loadMore();
+    http.expectNone((r) => r.url === '/api/textures');
+  });
+
+  it('does not start a second request while one is running', () => {
+    const { store, http } = setup();
+    store.load();
+    http.expectOne((r) => r.url === '/api/textures').flush(page([GEM], 5));
+
+    store.loadMore();
+    store.loadMore();
+
+    expect(http.match((r) => r.url === '/api/textures').length).toBe(1);
+  });
+
+  it('stops loading more after an error until retried', () => {
+    const { store, http } = setup();
+    store.load();
+    http.expectOne((r) => r.url === '/api/textures').flush(page([GEM], 5));
+    store.loadMore();
+    http.expectOne((r) => r.url === '/api/textures').flush({ error: 'falhou' }, { status: 500, statusText: 'x' });
+
+    store.loadMore();
+    http.expectNone((r) => r.url === '/api/textures');
+    store.retry();
+
+    const request = http.expectOne((r) => r.url === '/api/textures');
+    expect(request.request.params.get('page')).toBe('2');
+    request.flush(page([{ ...GEM, path: 'second.png' }], 5));
+    expect(store.items().length).toBe(2);
+    expect(store.error()).toBeNull();
+  });
+
+  it('starts over from the first page, dropping what was loaded, when a filter changes', () => {
+    const { store, http } = setup();
+    store.load();
+    http.expectOne((r) => r.url === '/api/textures').flush(page([GEM], 5));
 
     store.setFilters({ category: 'block' });
 
+    expect(store.items()).toEqual([]);
     const request = http.expectOne((r) => r.url === '/api/textures');
     expect(request.request.params.get('page')).toBe('1');
     expect(request.request.params.get('category')).toBe('block');
