@@ -135,7 +135,11 @@ that keeps every leaf and petal separate. Textures of one group (mod, folders an
 a sibling, `scripts/texture_groups.py`) share one seed, and every prompt states the mod and folders as context. An armour set
 is one group across folders: its inventory icons (`item/scarlet_robe_chest`) and its worn-model UV maps (`armor/scarlet_robe`,
 `models/armor/iron_layer_1`, `entity/equipment/humanoid/iron`) share a seed (`armor_set`). No prompt asks for a margin or a
-smaller drawing, because the model then zooms the object out (a quiver came back at 89 % of its size). Every cutout (item,
+smaller drawing, because the model then zooms the object out (a quiver came back at 89 % of its size). The remaining
+drift (the drawing 2 to 5 % narrower and about 3 % left of the source) comes from the 4-step Lightning LoRA: without it
+(20 steps) or with `qwen_image_2.1_turbo_lora_avg_rank_178_bf16` the scale is 1.000 and the shift 0.0 %, but the turbo
+drawings were blurrier and less faithful (stone, flame, a chest piece turned into a blob), so Lightning stays and every
+drawing with transparency is registered to its source (`scripts/layout_registration.py`). Every cutout (item,
 block, particle) keeps the outline the model drew; the source outline is imposed only on UV sheets and dense surfaces,
 which take the source alpha. Any drawing with a patch of copied pixel art (`scripts/mosaic_detection.py`) is redrawn on another
 seed and the least pixelated one is kept. Opaque textures, UV sheets and dense surfaces take the source alpha. Blocks
