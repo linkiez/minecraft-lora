@@ -132,7 +132,10 @@ file name) get their own prompt that keeps a rigid closed book with a flat cover
 minecolonies citizen portraits) get a close-up portrait prompt and their colours matched to the source's (the model
 lightened every skin tone). Cutout blocks that are neither dense nor UV sheets (saplings, flowers) get a sprite prompt
 that keeps every leaf and petal separate. Textures of one group (mod, folders and the shortest name prefix shared with
-a sibling, `scripts/texture_groups.py`) share one seed, and every prompt states the mod and folders as context. Every cutout (item,
+a sibling, `scripts/texture_groups.py`) share one seed, and every prompt states the mod and folders as context. An armour set
+is one group across folders: its inventory icons (`item/scarlet_robe_chest`) and its worn-model UV maps (`armor/scarlet_robe`,
+`models/armor/iron_layer_1`, `entity/equipment/humanoid/iron`) share a seed (`armor_set`). No prompt asks for a margin or a
+smaller drawing, because the model then zooms the object out (a quiver came back at 89 % of its size). Every cutout (item,
 block, particle) keeps the outline the model drew; the source outline is imposed only on UV sheets and dense surfaces,
 which take the source alpha. Any drawing with a patch of copied pixel art (`scripts/mosaic_detection.py`) is redrawn on another
 seed and the least pixelated one is kept. Opaque textures, UV sheets and dense surfaces take the source alpha. Blocks

@@ -38,3 +38,39 @@ def test_a_numeric_prefix_alone_does_not_make_a_group() -> None:
 def test_folder_context_names_the_mod_and_the_folders_in_words() -> None:
     assert folder_context(CITIZEN / "bakermale1_d.png") == "minecolonies mod, entity / citizen / modern"
     assert folder_context(Path("assets/minecraft/textures/block/stone.png")) == "minecraft, block"
+
+
+def test_an_armour_set_shares_one_group_across_its_items_and_its_uv_maps() -> None:
+    from texture_groups import armor_set
+
+    members = [
+        "assets/armory_rpgs/textures/item/scarlet_robe_chest.png",
+        "assets/armory_rpgs/textures/item/scarlet_robe_head.png",
+        "assets/armory_rpgs/textures/armor/scarlet_robe.png",
+        "assets/armory_rpgs/textures/armor/scarlet_robe_glowmask.png",
+    ]
+
+    assert {armor_set(Path(path)) for path in members} == {"armory_rpgs/scarlet_robe"}
+
+
+def test_vanilla_armour_layers_items_and_equipment_models_agree_on_the_material() -> None:
+    from texture_groups import armor_set
+
+    paths = [
+        "assets/minecraft/textures/item/iron_helmet.png",
+        "assets/minecraft/textures/models/armor/iron_layer_1.png",
+        "assets/minecraft/textures/models/armor/iron_layer_2.png",
+        "assets/minecraft/textures/entity/equipment/humanoid/iron.png",
+        "assets/minecraft/textures/entity/equipment/humanoid_leggings/iron.png",
+    ]
+
+    assert {armor_set(Path(path)) for path in paths} == {"minecraft/iron"}
+
+
+def test_textures_that_are_not_armour_have_no_armour_set() -> None:
+    from texture_groups import armor_set
+
+    assert armor_set(Path("assets/minecraft/textures/item/iron_ingot.png")) is None
+    assert armor_set(Path("assets/mod/textures/block/oak_planks.png")) is None
+    assert armor_set(Path("assets/mod/textures/item/chest.png")) is None  # a slot word alone is not a set
+    assert armor_set(Path("assets/mod/textures/models/armor/trim/gold.png")) is None  # trims are never drawn

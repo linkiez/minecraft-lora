@@ -78,3 +78,47 @@ def texture_group(relative_path: Path, sibling_stems: Iterable[str]) -> str:
     meaningful = [prefix for prefix in prefixes if any(word.isalpha() for word in prefix)]
     shortest = min(meaningful, key=len) if meaningful else []
     return "/".join(part for part in (namespace, *folders, "_".join(shortest)) if part)
+
+
+# Armour pieces as items (``scarlet_robe_chest``, ``iron_helmet``) and the model textures they are worn as.
+ARMOR_SLOTS = frozenset({"head", "chest", "legs", "feet", "helmet", "chestplate", "leggings", "boots"})
+# Words after the set name in a model texture file (``iron_layer_1``, ``robe_glowmask``, ``leather_layer_2_overlay``).
+_ARMOR_MODEL_SUFFIX = frozenset({"layer", "overlay", "glowmask", "semi", "glow", "emissive"})
+# Vanilla names the same material differently in the item and in the model.
+_ARMOR_MATERIAL_ALIASES = {"golden": "gold"}
+_ARMOR_MODEL_FOLDERS = frozenset({"armor", "armor_alt"})
+_EQUIPMENT_FOLDER = "equipment"
+
+
+def _strip_model_suffix(tokens: list[str]) -> list[str]:
+    while len(tokens) > 1 and (tokens[-1] in _ARMOR_MODEL_SUFFIX or tokens[-1].isdigit()):
+        tokens = tokens[:-1]
+    return tokens
+
+
+def armor_set(relative_path: Path) -> str | None:
+    """The armour set a texture belongs to (``mod/scarlet_robe``), shared by its items and its UV models.
+
+    A set's inventory icons (``item/scarlet_robe_head``) and the texture drawn on the worn model
+    (``armor/scarlet_robe``, ``models/armor/iron_layer_1``, ``entity/equipment/humanoid/iron``) are the same object, so
+    they take the same group (hence the same seed). Armour trims are never drawn and have no set.
+
+    Returns
+    -------
+    str | None
+        ``namespace/set name``, or None when the texture is not part of an armour set.
+    """
+    namespace, folders = _namespace_and_folders(relative_path)
+    if "trim" in folders or "trims" in folders:
+        return None
+    tokens = name_tokens(relative_path.stem)
+    if folders == ["item"]:
+        if len(tokens) < 2 or tokens[-1] not in ARMOR_SLOTS:
+            return None
+        tokens = tokens[:-1]
+    elif _ARMOR_MODEL_FOLDERS & set(folders) or (_EQUIPMENT_FOLDER in folders and any(f.startswith("humanoid") for f in folders)):
+        tokens = _strip_model_suffix(tokens)
+    else:
+        return None
+    tokens = [_ARMOR_MATERIAL_ALIASES.get(token, token) for token in tokens]
+    return f"{namespace}/{'_'.join(tokens)}"

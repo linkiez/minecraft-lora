@@ -12,7 +12,7 @@ from PIL import Image, ImageChops
 
 from resourcepack_layout import copy_texture_metadata, target_size
 from colour_matching import match_colour_statistics
-from texture_groups import is_face_icon, texture_group
+from texture_groups import armor_set, is_face_icon, texture_group
 from texture_frames import (
     flatten_on_colour,
     material_colour,
@@ -366,7 +366,9 @@ def process_texture(
     frames = split_animation_frames(source, metadata)
     frame_count = len(frames)
     # Textures of one group (same mod, folders and name prefix) and every frame of an animation share one seed.
-    seed_key = texture_group(relative_path, sibling_stems(source_path))
+    # An armour set's icons and its worn-model UV maps are one object, so they share a seed across folders too.
+    armour = armor_set(relative_path)
+    seed_key = f"armor/{armour}" if armour else texture_group(relative_path, sibling_stems(source_path))
     if seed_salt:
         seed_key = f"{seed_key}#seed{seed_salt}"
     if native_alpha and is_atlas_texture(relative_path, frames[0]):
