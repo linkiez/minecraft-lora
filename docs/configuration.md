@@ -128,7 +128,11 @@ cutouts described below; UV-sheet and dense-surface exceptions apply to blocks o
 alpha, enlarged by `4xNomos8kDAT` inside the workflow, and the prompt is built per category from the texture path
 (the RGBA wording "This is an RGBA image with transparency ... the background is transparent" for transparent
 sources). For a cutout, the drawn alpha is cleaned (below 32 is background, above 224 is solid). Enchanted books (an `enchanted_book` folder or
-file name) get their own prompt that keeps a rigid closed book with a flat cover emblem. Every cutout (item,
+file name) get their own prompt that keeps a rigid closed book with a flat cover emblem. Face icons (an `entity_icon` folder, the
+minecolonies citizen portraits) get a close-up portrait prompt and their colours matched to the source's (the model
+lightened every skin tone). Cutout blocks that are neither dense nor UV sheets (saplings, flowers) get a sprite prompt
+that keeps every leaf and petal separate. Textures of one group (mod, folders and the shortest name prefix shared with
+a sibling, `scripts/texture_groups.py`) share one seed, and every prompt states the mod and folders as context. Every cutout (item,
 block, particle) keeps the outline the model drew; the source outline is imposed only on UV sheets and dense surfaces,
 which take the source alpha. Any drawing with a patch of copied pixel art (`scripts/mosaic_detection.py`) is redrawn on another
 seed and the least pixelated one is kept. Opaque textures, UV sheets and dense surfaces take the source alpha. Blocks
