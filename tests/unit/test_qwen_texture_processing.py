@@ -471,3 +471,19 @@ def test_armour_trims_are_never_generated(tmp_path: Path) -> None:
         Path("assets/mod/textures/block/trim/pillar/oak_trim.png"),  # a block in a "trim" folder is not a trim
         Path("assets/mod/textures/item/gem.png"),
     ]
+
+
+def test_face_icons_keep_the_source_skin_tone_when_the_model_lightens_it(tmp_path: Path) -> None:
+    source = tmp_path / "face.png"
+    Image.new("RGB", (16, 16), (90, 55, 35)).save(source)  # dark skin
+    relative = Path("assets/minecolonies/textures/entity_icon/citizen/modern/bakermale1_d.png")
+    output_root = tmp_path / "pack"
+
+    process_texture(
+        source, output_root / relative, output_root, tmp_path / "refs",
+        resolution=64, normal_strength=2.0, overwrite=False, native_alpha=True,
+        render_frame=lambda *_, **__: Image.new("RGB", (64, 64), (225, 180, 140)),  # the model's light tan
+    )
+
+    red, green, blue = Image.open(output_root / relative).convert("RGB").getpixel((32, 32))
+    assert abs(red - 90) <= 12 and abs(green - 55) <= 12 and abs(blue - 35) <= 12

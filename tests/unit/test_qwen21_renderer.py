@@ -172,3 +172,10 @@ def test_prompt_gives_the_mod_and_folder_context_and_splits_the_name_into_words(
 
     assert "baker male 1 d" in prompt
     assert "Context: minecolonies mod, entity / citizen / modern." in prompt
+
+
+def test_entity_icons_get_a_face_portrait_prompt_without_seamless_tiling() -> None:
+    prompt = qwen21_prompt(Path("assets/minecolonies/textures/entity_icon/citizen/modern/bakermale1_d.png"), False)
+
+    assert "face" in prompt and "do not draw a body" in prompt.lower()
+    assert "seamless" not in prompt

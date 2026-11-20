@@ -17,13 +17,15 @@ from colour_names import dominant_colour_name
 from purebdcraft_creative import deterministic_seed, texture_category
 from qwen_comfy_renderer import ComfyRenderer
 from qwen_structural_processing import is_entity_texture
-from texture_groups import folder_context, name_tokens
+from texture_groups import folder_context, is_face_icon, name_tokens
 
 INPUT_NODE, PROMPT_NODE, SAMPLER_NODE, SAVE_NODE = "6", "8", "9", "11"
 CACHE_NODE, STYLE_LORA_NODE = "3", "30"
 INPUT_SUBFOLDER = "resourcepack_batch"
 # Enchanted books (an ``enchanted_book`` folder or file name) have their own body; see ``CATEGORY_BODIES``.
 ENCHANTED_BOOK = "enchanted_book"
+# Face portraits of mob or citizen icons (``texture_groups.is_face_icon``) have their own body.
+FACE_ICON = "face_icon"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
 CATEGORY_BODIES = {
     "item": (
@@ -41,6 +43,14 @@ CATEGORY_BODIES = {
         "Bold dark contour, smooth antialiased lines, cel shading. Keep the same colours, emblem, orientation and "
         "outline. Draw the icon a little smaller, centred, with an empty transparent margin on every side: nothing "
         "touches the edges of the image."
+    ),
+    "face_icon": (
+        # Minecolonies citizen icons (entity_icon): with the generic wording the model drew a whole character in a room.
+        "Redraw <image1>, the Minecraft face icon named {name}, as a polished PureBDCraft cartoon portrait: a square "
+        "close-up of a blocky character's face that fills the whole image, exactly as framed in <image1>. Keep the "
+        "eyes, eyebrows, mouth, skin, hair and any hat exactly where they are, with the same colours, redrawn with "
+        "smooth shapes, clean lines and soft cel shading. Do not draw a body, a room, a box, a frame or a background "
+        "scene; only the face fills the image."
     ),
     "block": (
         # Asking to keep every shape "at the same size" made the model copy the source's pixel grid on blocks.
@@ -99,6 +109,8 @@ def qwen21_prompt(
         category = (
             "atlas"
             if is_entity_texture(relative_path)
+            else FACE_ICON
+            if is_face_icon(relative_path)
             else ENCHANTED_BOOK
             if ENCHANTED_BOOK in relative_path.as_posix()
             else texture_category(relative_path) or ""
@@ -111,7 +123,7 @@ def qwen21_prompt(
     context = folder_context(relative_path)
     if context:
         body = f"{body} Context: {context}."
-    if category == "atlas":
+    if category in ("atlas", FACE_ICON):  # not seamless tiles: they would be told to tile
         return f"{body} {NO_PIXEL_ART}"
     if transparent:
         return (

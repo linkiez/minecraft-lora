@@ -11,7 +11,8 @@ import numpy as np
 from PIL import Image, ImageChops
 
 from resourcepack_layout import copy_texture_metadata, target_size
-from texture_groups import texture_group
+from colour_matching import match_colour_statistics
+from texture_groups import is_face_icon, texture_group
 from texture_frames import (
     flatten_on_colour,
     material_colour,
@@ -267,6 +268,9 @@ def render_standard_texture_frames(
             generated_frames.append(cleanup_transparent_rgb(icon))
             continue
         has_alpha = "A" in frame.getbands() and frame.convert("RGBA").getchannel("A").getextrema() != (255, 255)
+        if is_face_icon(relative_path):
+            # The model normalises skin to one light tan; the source's skin tone (dark, pale, undead) is restored.
+            rendered = match_colour_statistics(rendered, frame)
         generated_frames.append(
             finalize_frame(
                 rendered,

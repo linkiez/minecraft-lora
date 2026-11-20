@@ -16,6 +16,13 @@ from pathlib import Path
 _WORD = re.compile(r"[a-z]+|\d+")
 _CAMEL = re.compile(r"([a-z])([A-Z])")
 VANILLA_NAMESPACE = "minecraft"
+# Face portraits of mob or citizen icons (minecolonies ``entity_icon``).
+FACE_ICON_FOLDER = "entity_icon"
+
+
+def is_face_icon(relative_path: Path) -> bool:
+    """True for face portrait icons (an ``entity_icon`` folder)."""
+    return FACE_ICON_FOLDER in relative_path.parts
 
 
 def name_tokens(stem: str) -> list[str]:
