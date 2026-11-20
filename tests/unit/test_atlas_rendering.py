@@ -106,3 +106,23 @@ def test_model_folders_are_atlases_even_when_their_islands_touch() -> None:
     assert is_atlas_texture(Path("assets/quark/textures/quark_variant_chests/ancient/left.png"), blob)
     assert is_atlas_texture(Path("assets/mod/textures/models/armor/robe_layer_1.png"), blob)
     assert not is_atlas_texture(Path("assets/mod/textures/painting/wind.png"), blob)
+
+
+def test_colour_correction_does_not_spread_a_small_bright_detail_onto_its_neighbours(tmp_path: Path) -> None:
+    def render(frame: Image.Image, *_: str | None, **__: str) -> Image.Image:
+        drawing = Image.new("RGB", (512, 256), (60, 60, 140))  # a blue shirt ...
+        drawing.paste((250, 220, 40), (64, 64, 96, 96))  # ... with a small yellow badge
+        return drawing
+
+    write_atlas(tmp_path / "source.png")
+    output_root = tmp_path / "pack"
+    process_texture(
+        tmp_path / "source.png", output_root / ENTITY, output_root, tmp_path / "refs",
+        resolution=256, normal_strength=2.0, render_frame=render, overwrite=False, native_alpha=True,
+    )
+    result = np.asarray(Image.open(output_root / ENTITY).convert("RGB")).astype(int)
+    # The output is half the drawing's size, so the badge covers 32..48; these shirt pixels are 4 px from it.
+    beside = result[40, 52]
+    far = result[20, 20]
+
+    assert np.abs(beside - far).max() <= 3  # no yellow halo around the badge

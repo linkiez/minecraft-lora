@@ -369,7 +369,6 @@ def process_texture(
                 render_frame,
                 f"{relative_path.as_posix()}__frame_{index:04d}",
                 seed_key_for(relative_path, index, frame_count),
-                animated=frame_count > 1,
             )
             for index, frame in enumerate(frames)
         ]
