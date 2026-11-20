@@ -27,7 +27,8 @@ from qwen_cutout_keying import (
     is_cutout,
     keeps_source_outline,
 )
-from atlas_rendering import is_atlas_texture, render_atlas_frame
+from atlas_registration import register_to_reference
+from atlas_rendering import is_atlas_texture, opaque_atlas, render_atlas_frame
 from qwen_structural_processing import (
     is_entity_texture,
     is_valid_image,
@@ -177,6 +178,18 @@ def block_conditioning_frame(frame: Image.Image) -> Image.Image:
     return flatten_on_colour(frame, material_colour(frame))
 
 
+def align_to_conditioning(rendered_rgb: Image.Image, conditioning: Image.Image, frame: Image.Image) -> Image.Image:
+    """The drawing registered to what the model was shown, for sources with transparency.
+
+    The model returns a layout a few percent narrower and shifted (``atlas_registration``), which puts the artwork off
+    the source islands once the source alpha is applied (the amendments signs). Opaque tiles are left alone: a warp
+    would replicate their edges and break the seamless tiling.
+    """
+    if frame.convert("RGBA").getchannel("A").getextrema()[0] >= 255:
+        return rendered_rgb
+    return register_to_reference(rendered_rgb, opaque_atlas(conditioning))
+
+
 def compose_block_frame(rgb: Image.Image, frame: Image.Image, resolution: int, animated: bool) -> Image.Image:
     """Refine a block frame and give it the transparency of its own source frame."""
     refined = refine_block_definition(rgb, frame, resolution, animated)
@@ -203,7 +216,11 @@ def render_consistent_animated_block_frames(
     # One render defines the drawn detail; every frame reuses it, is refined exactly once and takes its
     # motion and transparency from its own source frame, so the animation cannot drift between frames.
     size = target_size(anchor_source.size, resolution)
-    anchor_base = anchor_rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+    anchor_base = align_to_conditioning(
+        anchor_rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS),
+        block_conditioning_frame(anchor_source),
+        anchor_source,
+    )
     base_source = source_block_reference_frame(anchor_source, size)
     generated_frames: list[Image.Image] = []
     for frame in frames:
@@ -249,14 +266,12 @@ def render_standard_texture_frames(
             if keyed is not None:
                 generated_frames.append(keyed)
                 continue
-        rendered = render_frame(
-            block_conditioning_frame(frame) if is_block_texture else frame,
-            prompt_for(relative_path),
-            base_key,
-            seed_key,
-        )
+        conditioning = block_conditioning_frame(frame) if is_block_texture else frame
+        rendered = render_frame(conditioning, prompt_for(relative_path), base_key, seed_key)
         size = target_size(frame.size, resolution)
-        rendered_rgb = rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+        rendered_rgb = align_to_conditioning(
+            rendered.convert("RGB").resize(size, Image.Resampling.LANCZOS), conditioning, frame
+        )
         if is_block_texture:
             # Blocks keep the full rendered surface and take their silhouette from the source alpha.
             generated_frames.append(compose_block_frame(rendered_rgb, frame, resolution, animated=frame_count > 1))

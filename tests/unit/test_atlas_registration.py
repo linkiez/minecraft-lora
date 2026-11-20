@@ -71,3 +71,16 @@ def test_drawing_keeps_its_own_size_when_the_reference_is_smaller() -> None:
     drawing = squeeze(layout(), 0.97, -0.03)
 
     assert register_to_reference(drawing, reference).size == drawing.size
+
+
+def test_a_transparent_block_sheet_is_aligned_but_an_opaque_tile_is_left_to_tile() -> None:
+    from qwen_texture_processing import align_to_conditioning
+
+    reference = layout()
+    squeezed = squeeze(reference, 0.94, -0.04)
+    sheet = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    sheet.paste((10, 10, 10, 255), (0, 0, 8, 16))
+    tile = Image.new("RGBA", (16, 16), (10, 10, 10, 255))
+
+    assert error(align_to_conditioning(squeezed, reference, sheet), reference) < error(squeezed, reference) / 3
+    assert align_to_conditioning(squeezed, reference, tile).tobytes() == squeezed.tobytes()  # a warp would break the seams

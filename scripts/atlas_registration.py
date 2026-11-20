@@ -91,9 +91,10 @@ def register_to_reference(drawing: Image.Image, reference: Image.Image) -> Image
         return drawing
     full = matrix.copy()
     full[:, 2] *= np.array(drawing.size, dtype=np.float32)
-    # findTransformECC maps template coordinates to the moving image, so it is the inverse map of the warp.
+    # findTransformECC maps template coordinates to the moving image, so it is the inverse map of the warp. The strip the
+    # warp uncovers at an edge is filled by mirroring: replicating the last pixel would smear it into streaks.
     pixels = cv2.warpAffine(
         np.asarray(drawing.convert("RGB")), full, drawing.size,
-        flags=cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE,
+        flags=cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REFLECT_101,
     )
     return Image.fromarray(pixels)
