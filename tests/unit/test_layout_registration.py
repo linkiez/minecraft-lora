@@ -99,3 +99,27 @@ def test_a_drawing_with_alpha_is_warped_as_a_whole_and_keeps_its_transparency() 
     expected = np.asarray(reference.convert("RGB"), dtype=np.float32)
     assert np.abs(np.asarray(registered.convert("RGB"), dtype=np.float32) - expected).mean() < 5
     assert np.asarray(registered.getchannel("A"))[SIZE // 2, SIZE - 8] == 0  # no mirrored ghost of the object at the edge
+
+
+def test_a_drawing_that_fills_the_canvas_stays_opaque_at_the_edge_the_warp_uncovers() -> None:
+    reference = layout()
+    ground = np.asarray(reference.convert("RGB"))
+    opaque = np.dstack([ground, np.full((SIZE, SIZE), 255, dtype=np.uint8)])
+    drawing = squeeze(Image.fromarray(opaque, mode="RGBA"), 0.96, -0.03)  # content shifted left: the warp opens a strip
+
+    alpha = np.asarray(register_to_reference(drawing, reference).getchannel("A"))
+
+    assert alpha.min() == 255  # a hole at the edge would show as a transparent strip in the game
+
+
+def test_shear_is_dropped_from_the_fit_but_the_centre_keeps_its_mapping() -> None:
+    from layout_registration import _without_shear
+
+    fitted = np.array([[0.96, 0.022, -20.0], [0.015, 0.976, 4.5]], dtype=np.float32)
+    work = (512, 512)
+    centre = np.array([256, 256, 1], dtype=np.float32)
+
+    kept = _without_shear(fitted, work)
+
+    assert kept[0, 1] == 0 and kept[1, 0] == 0
+    assert np.allclose(kept @ centre, fitted @ centre, atol=1e-3)

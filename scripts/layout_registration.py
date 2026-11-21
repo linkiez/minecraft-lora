@@ -23,7 +23,6 @@ MIN_CORRELATION = 0.6
 # Model drift is a few percent; a larger transform is a wrong match.
 MAX_SCALE_ERROR = 0.12
 MAX_SHIFT = 0.12
-MAX_SHEAR = 0.03
 # A drawing already this close to the layout is not resampled: warping would soften it for nothing.
 NEGLIGIBLE_SCALE = 0.004
 NEGLIGIBLE_SHIFT = 0.002
@@ -59,11 +58,23 @@ def _plausible(matrix: np.ndarray) -> bool:
     return (
         abs(matrix[0, 0] - 1) <= MAX_SCALE_ERROR
         and abs(matrix[1, 1] - 1) <= MAX_SCALE_ERROR
-        and abs(matrix[0, 1]) <= MAX_SHEAR
-        and abs(matrix[1, 0]) <= MAX_SHEAR
         and abs(matrix[0, 2]) <= MAX_SHIFT
         and abs(matrix[1, 2]) <= MAX_SHIFT
     )
+
+
+def _without_shear(matrix: np.ndarray, work: tuple[int, int]) -> np.ndarray:
+    """``matrix`` reduced to scale and translation, mapping the centre of the image exactly as before.
+
+    The model's drift is axis-aligned (measured scale 0.94-1.00 and shift on x, almost none on y). The off-diagonal
+    terms the fit returns are noise from redrawn detail, and applied they tilt the whole drawing.
+    """
+    centre = np.array([work[0] / 2, work[1] / 2], dtype=np.float32)
+    straight = np.diag(np.diag(matrix[:, :2])).astype(np.float32)
+    kept = np.empty_like(matrix)
+    kept[:, :2] = straight
+    kept[:, 2] = matrix[:, :2] @ centre + matrix[:, 2] - straight @ centre
+    return kept
 
 
 def register_to_reference(drawing: Image.Image, reference: Image.Image) -> Image.Image:
@@ -110,7 +121,7 @@ def register_to_reference(drawing: Image.Image, reference: Image.Image) -> Image
         matrix = accepted = candidate
     if accepted is None:
         return drawing
-    matrix = accepted
+    matrix = _without_shear(accepted, work)
     # The translation is in working pixels; as a fraction of the size it holds at any resolution.
     matrix[:, 2] /= np.array(work, dtype=np.float32)
     if not _plausible(matrix):
@@ -124,12 +135,13 @@ def register_to_reference(drawing: Image.Image, reference: Image.Image) -> Image
     full = matrix.copy()
     full[:, 2] *= np.array(drawing.size, dtype=np.float32)
     # findTransformECC maps template coordinates to the moving image, so it is the inverse map of the warp. The strip the
-    # warp uncovers at an edge is filled by mirroring colours (replicating the last pixel would smear it into streaks);
-    # transparency is not mirrored, or a ghost of the object would appear.
+    # warp uncovers at an edge is filled by mirroring colours (replicating the last pixel would smear it into streaks).
+    # Alpha is replicated instead: the strip must continue what the drawing does at that edge (opaque stays opaque, so
+    # no hole opens in a texture that fills its canvas), and replicated transparency leaves no mirrored ghost either.
     flags = cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP
     pixels = np.asarray(drawing.convert("RGBA"))
     colour = cv2.warpAffine(pixels[..., :3], full, drawing.size, flags=flags, borderMode=cv2.BORDER_REFLECT_101)
     if "A" not in drawing.getbands():
         return Image.fromarray(colour)
-    alpha = cv2.warpAffine(pixels[..., 3], full, drawing.size, flags=flags, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    alpha = cv2.warpAffine(pixels[..., 3], full, drawing.size, flags=flags, borderMode=cv2.BORDER_REPLICATE)
     return Image.fromarray(np.dstack([colour, alpha]), mode="RGBA")
