@@ -29,6 +29,7 @@ from qwen_cutout_keying import (
 )
 from layout_registration import register_to_reference
 from atlas_rendering import is_atlas_texture, render_atlas_frame
+from native_resolution import native_resolution_frames
 from pixel_art_upscale import pixel_art_upscale
 from qwen_structural_processing import (
     is_entity_texture,
@@ -381,7 +382,8 @@ def process_texture(
     source = load_source_image(source_path)
     metadata = load_texture_metadata(source_path)
     _, _, columns, rows = animation_grid(source, metadata)
-    frames = split_animation_frames(source, metadata)
+    # A texture that is only an enlargement of smaller art is drawn from the art itself (see native_resolution).
+    frames = native_resolution_frames(split_animation_frames(source, metadata))
     frame_count = len(frames)
     # Textures of one group (same mod, folders and name prefix) and every frame of an animation share one seed.
     # An armour set's icons and its worn-model UV maps are one object, so they share a seed across folders too.

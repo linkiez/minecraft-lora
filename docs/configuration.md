@@ -120,6 +120,11 @@ A source of 8 px or less that is not a block (997 particles, such as a 3 x 3 lea
 the name it invented a whole tree or flower on a cloud. It is enlarged with Scale2x (`scripts/pixel_art_upscale.py`), which
 keeps its shape and colours.
 
+A texture that is exactly an integer nearest-neighbour enlargement of smaller art (a spell icon stored at 64 px that is
+the 16 px art with 4 x 4 blocks; `scripts/native_resolution.py`) is drawn from the art itself. Given the enlarged copy the model
+keeps the blocks as a mosaic in the background and redraws only the object on top; given the native art it paints the
+whole picture. Art is never reduced below 16 px, and the output size is the same.
+
 With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidance is off. Block prompts mirror the
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image
 made the model copy objects from it.
