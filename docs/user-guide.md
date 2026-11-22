@@ -215,6 +215,8 @@ cd output/resourcepack_1024x_pbr && zip -r ../my-pack.zip . -x '.qwen_resourcepa
 - `pack.mcmeta` declares `pack_format` 34 (Minecraft 1.21 to 1.21.1). Edit it for another version.
 - The pack contains only the textures the reference pack lacks, so it does not overlap with the reference pack; enable
   both.
+- Items get no `_n`/`_s` maps (`NO_PBR_CATEGORIES` in `scripts/generate_pbr_maps.py`): they are flat icons and the maps only
+  weighed the pack down. GUI textures have none either; blocks, particles, entities and the rest do.
 - The `_n` and `_s` files are normal and specular maps in the [LabPBR 1.3](https://shaderlabs.org/wiki/LabPBR_Material_Standard)
   layout, so shader packs that support LabPBR can read them (see [Output files](configuration.md#output-files) for the
   channels). They are estimated from the textures and their names, not authored, so treat them as a good starting

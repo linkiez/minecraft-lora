@@ -103,5 +103,5 @@ def test_a_frame_keeps_the_anchor_drawing_where_its_source_did_not_change(tmp_pa
     member = Image.open(pack / second).convert("RGBA")
     assert member.getpixel((45, 80)) == (10, 20, 30, 255)  # bow arm: unchanged in the source, anchor drawing
     assert member.getpixel((125, 80)) == (200, 210, 220, 255)  # moved string: the frame's own drawing
-    assert (pack / f"{ITEM}/bow_pulling_1_n.png").is_file()
+    assert not (pack / f"{ITEM}/bow_pulling_1_n.png").exists()  # items get no PBR maps
     assert match_anchor(pack, sources, first, second, tmp_path / "refs") is False  # already matched

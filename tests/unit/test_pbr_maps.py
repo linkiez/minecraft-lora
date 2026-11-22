@@ -130,3 +130,21 @@ def test_without_a_reference_root_maps_come_from_the_albedo_even_when_the_pack_h
     generate_for_texture(albedo, pack, None, 2.0, overwrite=True)
 
     assert Image.open(pack / "assets/mod/textures/block/stone_n.png").convert("RGB").getpixel((8, 8)) != (255, 0, 0)
+
+
+def test_items_get_no_pbr_maps_and_stale_ones_are_removed(tmp_path: Path) -> None:
+    pack = tmp_path / "pack"
+    item = pack / "assets" / "mod" / "textures" / "item" / "sword.png"
+    block = pack / "assets" / "mod" / "textures" / "block" / "stone.png"
+    for albedo in (item, block):
+        albedo.parent.mkdir(parents=True)
+        gradient_albedo(True).save(albedo)
+    for suffix in ("_n", "_s"):  # maps an earlier run left next to the item
+        item.with_name(f"sword{suffix}.png").write_bytes(b"old")
+        Path(f"{item.with_name(f'sword{suffix}.png')}.mcmeta").write_text("{}")
+
+    assert generate_for_texture(item, pack, None, 2.0, overwrite=True) == 0
+    assert generate_for_texture(block, pack, None, 2.0, overwrite=True) == 1
+
+    assert not list(item.parent.glob("sword_*"))
+    assert block.with_name("stone_n.png").is_file() and block.with_name("stone_s.png").is_file()

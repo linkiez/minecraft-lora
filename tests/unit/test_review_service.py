@@ -120,16 +120,16 @@ def test_gui_textures_cannot_be_regenerated(tmp_path: Path) -> None:
 
 def test_accepting_a_candidate_replaces_the_texture_and_its_maps(tmp_path: Path) -> None:
     service = make_service(tmp_path)
-    generate(service, GEM)
-    seed = service.regenerate(GEM, seed=5)
+    generate(service, STONE)
+    seed = service.regenerate(STONE, seed=5)
+    candidate = (service.candidates_root / str(seed) / STONE).read_bytes()
 
-    service.accept(GEM, seed)
+    service.accept(STONE, seed)
 
-    accepted = Image.open(service.output_root / GEM).convert("RGBA")
-    assert accepted.getpixel((10, 10)) == (30, 90, 60, 255)
-    assert (service.output_root / GEM.with_name("gem_n.png")).is_file()
-    assert (service.output_root / GEM.with_name("gem_s.png")).is_file()
-    assert service.candidates(GEM) == []  # the candidates of an accepted texture are cleaned up
+    assert (service.output_root / STONE).read_bytes() == candidate
+    assert (service.output_root / STONE.with_name("stone_n.png")).is_file()
+    assert (service.output_root / STONE.with_name("stone_s.png")).is_file()
+    assert service.candidates(STONE) == []  # the candidates of an accepted texture are cleaned up
 
 
 def test_discarding_removes_only_that_candidate(tmp_path: Path) -> None:

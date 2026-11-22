@@ -15,7 +15,7 @@ from texture_frames import (
     load_texture_metadata,
     split_animation_frames,
 )
-from generate_pbr_maps import generate_for_texture, save_image_atomic
+from generate_pbr_maps import generate_for_texture, remove_pbr_maps, save_image_atomic
 
 
 def load_source_image(path: Path) -> Image.Image:
@@ -52,13 +52,6 @@ def is_entity_texture(relative_path: Path) -> bool:
     return "textures" in parts and "entity" in parts[parts.index("textures") + 1 :]
 
 
-def remove_gui_pbr(output_path: Path) -> None:
-    for suffix in ("_n", "_s"):
-        pbr_path = output_path.with_name(f"{output_path.stem}{suffix}{output_path.suffix}")
-        pbr_path.unlink(missing_ok=True)
-        Path(f"{pbr_path}.mcmeta").unlink(missing_ok=True)
-
-
 def upscale_structural_texture(
     source_path: Path,
     output_path: Path,
@@ -73,7 +66,7 @@ def upscale_structural_texture(
         if generate_pbr:
             generate_for_texture(output_path, output_root, reference_root, normal_strength, overwrite=False)
         else:
-            remove_gui_pbr(output_path)
+            remove_pbr_maps(output_path)
         return False
     source = load_source_image(source_path)
     metadata = load_texture_metadata(source_path)
@@ -87,7 +80,7 @@ def upscale_structural_texture(
     if generate_pbr:
         generate_for_texture(output_path, output_root, reference_root, normal_strength, overwrite=True)
     else:
-        remove_gui_pbr(output_path)
+        remove_pbr_maps(output_path)
     return True
 
 
@@ -129,7 +122,7 @@ def upscale_structural_texture_if_needed(
             if not unchanged:
                 shutil.copy2(source_path, output_path)
             copy_texture_metadata(source_path, output_path)
-            remove_gui_pbr(output_path)
+            remove_pbr_maps(output_path)
             return not unchanged
         return upscale_structural_texture(
             source_path,

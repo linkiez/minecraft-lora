@@ -47,7 +47,7 @@ def test_process_texture_reassembles_animation_generates_pbr_and_resumes(tmp_pat
     sheet.save(source)
     Path(f"{source}.mcmeta").write_text(json.dumps({"animation": {"frametime": 2}}))
     output_root = tmp_path / "pack"
-    output = output_root / "assets/mod/textures/item/gem.png"
+    output = output_root / "assets/mod/textures/particle/gem.png"
     render_calls = 0
 
     def render(frame: Image.Image, _: str, frame_key: str, __: str) -> Image.Image:
@@ -238,7 +238,7 @@ def test_process_texture_resume_regenerates_missing_pbr_maps(tmp_path: Path) -> 
     source = tmp_path / "source.png"
     Image.new("RGBA", (16, 16), (20, 180, 80, 255)).save(source)
     output_root = tmp_path / "pack"
-    output = output_root / "assets/mod/textures/item/gem.png"
+    output = output_root / "assets/mod/textures/particle/gem.png"
     render_calls = 0
 
     def render(_: Image.Image, __: str, ___: str, ____: str) -> Image.Image:

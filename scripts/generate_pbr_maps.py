@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from purebdcraft_creative import texture_category
 from texture_frames import (
     animation_grid,
     assemble_animation_frames,
@@ -155,6 +156,8 @@ def _read_process_umask() -> int:
 
 PROCESS_UMASK = _read_process_umask()
 MAX_PBR_SHEET_PIXELS = 4096 * 4096 * 8  # skip very large animated sheets to avoid hangs
+# Item icons are flat sprites seen at a few pixels in the inventory: the maps only add weight to the pack.
+NO_PBR_CATEGORIES = frozenset({"item"})
 
 
 def save_image_atomic(image: Image.Image, path: Path, **save_kwargs: object) -> None:
@@ -173,6 +176,22 @@ def save_image_atomic(image: Image.Image, path: Path, **save_kwargs: object) -> 
         temp_path.unlink(missing_ok=True)
 
 
+def remove_pbr_maps(albedo_path: Path) -> None:
+    """Delete the normal and specular maps (and their metadata) next to ``albedo_path``."""
+    for suffix in ("_n", "_s"):
+        pbr_path = map_path(albedo_path, suffix)
+        pbr_path.unlink(missing_ok=True)
+        Path(f"{pbr_path}.mcmeta").unlink(missing_ok=True)
+
+
+def has_no_pbr(albedo_path: Path, pack_root: Path) -> bool:
+    """True for textures that never get PBR maps (items): the maps only weigh the pack down."""
+    try:
+        return texture_category(albedo_path.relative_to(pack_root)) in NO_PBR_CATEGORIES
+    except ValueError:
+        return False  # not inside the pack: no category to decide on
+
+
 def generate_for_texture(
     albedo_path: Path,
     pack_root: Path,
@@ -180,6 +199,9 @@ def generate_for_texture(
     normal_strength: float,
     overwrite: bool,
 ) -> int:
+    if has_no_pbr(albedo_path, pack_root):
+        remove_pbr_maps(albedo_path)  # maps left by an earlier run are stale
+        return 0
     normal_path = map_path(albedo_path, "_n")
     specular_path = map_path(albedo_path, "_s")
     if not overwrite and normal_path.exists() and specular_path.exists():
