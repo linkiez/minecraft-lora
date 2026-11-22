@@ -211,10 +211,9 @@ def test_block_sprites_get_the_plant_prompt_but_dense_blocks_keep_the_block_prom
     assert "leaf, petal, stem" not in prompts[1] and "flat texture" in prompts[1]
 
 
-def test_citizen_skins_ask_for_more_definition_and_other_atlases_do_not() -> None:
-    citizen = qwen21_prompt(Path("assets/minecolonies/textures/entity/citizen/default/baker_a.png"), transparent=True)
-    other = qwen21_prompt(Path("assets/minecolonies/textures/entity/horse.png"), transparent=True)
+def test_every_atlas_asks_for_definition_without_adding_things() -> None:
+    for path in ("assets/minecolonies/textures/entity/citizen/default/baker_a.png", "assets/minecolonies/textures/entity/horse.png"):
+        prompt = qwen21_prompt(Path(path), transparent=True)
 
-    assert "ultra-sharp" in citizen and "Add detail only to what is already there" in citizen
-    assert "UV map" in citizen and "do not add faces" in citizen  # still the atlas wording, with the same constraints
-    assert "ultra-sharp" not in other
+        assert "ultra-sharp" in prompt and "add detail only to what is already there" in prompt
+        assert "do not add faces" in prompt  # the earlier constraints stay

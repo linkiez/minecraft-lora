@@ -125,9 +125,9 @@ the 16 px art with 4 x 4 blocks; `scripts/native_resolution.py`) is drawn from t
 keeps the blocks as a mosaic in the background and redraws only the object on top; given the native art it paints the
 whole picture. Art is never reduced below 16 px, and the output size is the same.
 
-MineColonies citizen skins (`entity/citizen/<style>/`, 8 styles, about 3400 skins) use the atlas body plus a definition sentence
-(`citizen_skin` in `scripts/qwen21_renderer.py`): fabric weave, stitching, hair strands, crisp edges, only where the skin
-already has them. To tune it, pass `--body citizen_skin` to `scripts/tune_qwen21_prompts.py`; `--body atlas` does not reach it.
+Every atlas (entities, armour, model skins) asks for definition at the end of the `atlas` body: fabric weave, stitching, hair
+strands and crisp edges, only where the atlas already has them. It was tuned on MineColonies citizens against two other
+wordings (see `scripts/tune_qwen21_prompts.py --body atlas`).
 
 With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidance is off. Block prompts mirror the
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image
