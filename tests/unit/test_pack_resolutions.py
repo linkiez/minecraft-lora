@@ -39,11 +39,12 @@ def test_an_animation_strip_keeps_a_whole_number_of_scaled_frames() -> None:
     assert scaled_size((890, 1024), 256, None) == (222, 256)
 
 
-def test_packs_are_scaled_without_pbr_maps_and_with_scaled_animation_metadata(tmp_path: Path) -> None:
+def test_a_lite_pack_is_scaled_without_pbr_maps_and_with_scaled_animation_metadata(tmp_path: Path) -> None:
     source = make_source(tmp_path)
 
-    folders = build_packs(source, tmp_path / "packs", "t", (256,), make_zip=False)
+    folders = build_packs(source, tmp_path / "packs", "t", (256,), keep_pbr=False, make_zip=False)
 
+    assert folders[256].name == "t-256px-lite"
     textures = folders[256] / "assets" / "mod" / "textures" / "block"
     assert Image.open(textures / "plain.png").size == (256, 256)
     assert Image.open(textures / "water.png").size == (256, 768)
@@ -55,10 +56,10 @@ def test_packs_are_scaled_without_pbr_maps_and_with_scaled_animation_metadata(tm
     assert json.loads((folders[256] / "pack.mcmeta").read_text())["pack"]["description"] == "Test pack [256px]"
 
 
-def test_keep_pbr_scales_the_maps_and_the_zip_has_pack_mcmeta_at_the_top(tmp_path: Path) -> None:
+def test_pbr_maps_are_kept_and_scaled_by_default_and_the_zip_has_pack_mcmeta_at_the_top(tmp_path: Path) -> None:
     source = make_source(tmp_path)
 
-    folders = build_packs(source, tmp_path / "packs", "t", (128,), keep_pbr=True)
+    folders = build_packs(source, tmp_path / "packs", "t", (128,))
 
     assert Image.open(folders[128] / "assets/mod/textures/block/plain_n.png").size == (128, 128)
     names = zipfile.ZipFile(folders[128].with_suffix(".zip")).namelist()
@@ -75,3 +76,14 @@ def test_a_second_run_does_not_rewrite_converted_textures(tmp_path: Path) -> Non
     build_packs(source, tmp_path / "packs", "t", (256,), make_zip=False)
 
     assert target.stat().st_mtime_ns == before
+
+
+def test_a_pbr_map_keeps_its_data_in_every_channel_including_alpha(tmp_path: Path) -> None:
+    source = make_source(tmp_path)
+    # Normal map with height 0 in alpha: premultiplied scaling would zero the colour channels.
+    Image.new("RGBA", (1024, 1024), (128, 128, 200, 0)).save(source / "assets/mod/textures/block/plain_n.png")
+
+    folders = build_packs(source, tmp_path / "packs", "t", (256,), make_zip=False)
+
+    pixel = Image.open(folders[256] / "assets/mod/textures/block/plain_n.png").getpixel((10, 10))
+    assert pixel == (128, 128, 200, 0)

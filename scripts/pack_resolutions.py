@@ -6,12 +6,13 @@ strips up to 1024 x 49152 px, and a block atlas that no GPU can stitch. Each cop
 
 * is scaled by ``resolution / 1024`` (every texture keeps its aspect ratio; animation strips keep whole frames and the
   frame size in their ``.mcmeta`` is scaled with them; nine-slice and other metadata are resolution independent),
-* leaves out the ``_n`` / ``_s`` PBR maps (vanilla Minecraft ignores them; ``--keep-pbr`` keeps and scales them),
+* keeps the ``_n`` / ``_s`` LabPBR maps scaled like their textures, so shader packs keep working (``--no-pbr`` leaves
+  them out for the lightest pack, written to ``<name>-<resolution>px-lite``),
 * is written with optimised PNG encoding, and
 * is zipped next to the folder (PNGs stored, since they are already compressed).
 
     scripts/pack_resolutions.py                                  # 512, 256, 128 and 64 px in output/packs/
-    scripts/pack_resolutions.py --resolutions 256 --no-zip
+    scripts/pack_resolutions.py --resolutions 256 --no-pbr       # no shader maps
 """
 
 from __future__ import annotations
@@ -91,6 +92,20 @@ def _write_atomic(target: Path, write) -> None:
     os.replace(temporary, target)
 
 
+def resize(image: Image.Image, size: tuple[int, int], data_map: bool) -> Image.Image:
+    """``image`` scaled to ``size``.
+
+    A colour texture is scaled with Lanczos (Pillow premultiplies RGBA, so transparent borders do not bleed dark
+    fringes). A LabPBR map holds data in every channel, alpha included (height in the normal map, emission in the
+    specular map): each channel is scaled on its own, without premultiplying, and with a box filter that cannot overshoot.
+    """
+    if size == image.size:
+        return image
+    if not data_map:
+        return image.resize(size, Image.Resampling.LANCZOS)
+    return Image.merge(image.mode, [band.resize(size, Image.Resampling.BOX) for band in image.split()])
+
+
 def convert_texture(source: Path, targets: dict[int, Path]) -> int:
     """Write ``source`` scaled to every resolution of ``targets`` (resolution -> output path); returns files written."""
     metadata = _read_metadata(source)
@@ -104,8 +119,7 @@ def convert_texture(source: Path, targets: dict[int, Path]) -> int:
             image = image.convert("RGBA") if image.mode == "P" else image
         frame = animation_frame(metadata, image.width)
         size = scaled_size(image.size, resolution, frame)
-        # Pillow scales RGBA premultiplied, so transparent borders do not bleed dark fringes into the edge.
-        resized = image if size == image.size else image.resize(size, Image.Resampling.LANCZOS)
+        resized = resize(image, size, source.name.endswith(PBR_SUFFIXES))
         _write_atomic(target, lambda path, resized=resized: resized.save(path, format="PNG", optimize=True))
         if metadata:
             text = json.dumps(scaled_metadata(metadata, resolution, frame), indent=4)
@@ -159,12 +173,13 @@ def build_packs(
     output_root: Path,
     name: str,
     resolutions: tuple[int, ...] = DEFAULT_RESOLUTIONS,
-    keep_pbr: bool = False,
+    keep_pbr: bool = True,
     make_zip: bool = True,
     workers: int = 1,
 ) -> dict[int, Path]:
     """Build one pack per resolution under ``output_root``; returns resolution -> pack folder."""
-    folders = {resolution: output_root / f"{name}-{resolution}px" for resolution in resolutions}
+    suffix = "" if keep_pbr else "-lite"  # a pack without the shader maps never shares a folder with one that has them
+    folders = {resolution: output_root / f"{name}-{resolution}px{suffix}" for resolution in resolutions}
     for resolution, folder in folders.items():
         write_pack_metadata(source, folder, resolution)
     jobs = [
@@ -196,7 +211,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-root", type=Path, default=Path("output/packs"))
     parser.add_argument("--name", default="qwen21", help="pack folder prefix: <name>-<resolution>px")
     parser.add_argument("--resolutions", type=int, nargs="+", default=list(DEFAULT_RESOLUTIONS))
-    parser.add_argument("--keep-pbr", action="store_true", help="keep (and scale) the _n/_s maps")
+    parser.add_argument("--no-pbr", dest="keep_pbr", action="store_false", help="leave out the _n/_s shader maps")
     parser.add_argument("--no-zip", action="store_true")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     return parser.parse_args()

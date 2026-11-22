@@ -212,11 +212,11 @@ cd output/resourcepack_1024x_pbr && zip -r ../my-pack.zip . -x '.qwen_resourcepa
 
   ```bash
   scripts/pack_resolutions.py                          # 512, 256, 128 and 64 px: output/packs/qwen21-<res>px(.zip)
-  scripts/pack_resolutions.py --resolutions 256 --keep-pbr
+  scripts/pack_resolutions.py --resolutions 256 --no-pbr   # lightest: no shader maps, folder qwen21-256px-lite
   ```
 
-  Each copy scales every texture (animation strips keep whole frames and their `.mcmeta` frame size), drops the `_n`/`_s`
-  maps unless `--keep-pbr` is given, writes optimised PNGs and zips the result. A second run skips what is already
+  Each copy scales every texture (animation strips keep whole frames and their `.mcmeta` frame size), keeps the `_n`/`_s`
+  LabPBR maps so shader packs still work (`--no-pbr` drops them), writes optimised PNGs and zips the result. A second run skips what is already
   converted. Start with 256 or 128 px; 512 px is heavy on large modpacks.
 
 ## 6. Troubleshooting
