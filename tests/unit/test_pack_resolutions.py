@@ -87,3 +87,11 @@ def test_a_pbr_map_keeps_its_data_in_every_channel_including_alpha(tmp_path: Pat
 
     pixel = Image.open(folders[256] / "assets/mod/textures/block/plain_n.png").getpixel((10, 10))
     assert pixel == (128, 128, 200, 0)
+
+
+def test_a_texture_removed_during_the_run_is_skipped_not_fatal(tmp_path: Path) -> None:
+    from pack_resolutions import _convert
+
+    missing = tmp_path / "gone.png"
+
+    assert _convert((missing, {256: tmp_path / "out" / "gone.png"})) == 0

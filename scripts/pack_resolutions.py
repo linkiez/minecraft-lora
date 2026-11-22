@@ -129,7 +129,10 @@ def convert_texture(source: Path, targets: dict[int, Path]) -> int:
 
 
 def _convert(job: tuple[Path, dict[int, Path]]) -> int:
-    return convert_texture(*job)
+    try:
+        return convert_texture(*job)
+    except FileNotFoundError:
+        return 0  # the generator or the review UI removed the texture after the file list was taken
 
 
 def pack_files(source: Path, keep_pbr: bool) -> list[Path]:
