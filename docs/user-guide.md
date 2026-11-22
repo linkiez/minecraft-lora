@@ -37,6 +37,18 @@ python scripts/extract_jar_textures.py --jars-dir /path/to/mods --output-dir mod
 The extractor copies each `assets/<namespace>/textures/**/*.png` and its `.mcmeta` animation file, never overwrites an
 existing file, and ignores paths that would escape the output folder.
 
+Then list the textures of `item` folders that are the skin of a 3D model (a hammer, an umbrella, a lute, a pistol), not
+an icon. The model draws a whole object over such a sheet unless it is rendered as an atlas, and only the models in the
+jars say which textures they are:
+
+```bash
+python scripts/uv_model_textures.py --jars-dir /path/to/mods     # writes mods/uv_model_textures.json
+```
+
+It reads each jar's models: textures of models with `elements`, their `_e`/`_glow`/`_overlay` layers of the same size,
+and GeckoLib textures (matched by the geometry's name and texture size). Without the manifest those items are drawn as
+icons.
+
 **Unzip the reference pack** into `texture/` so that `texture/assets/minecraft/textures/...` exists. Use a pack whose
 license lets you use it this way (see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 

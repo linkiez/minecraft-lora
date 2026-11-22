@@ -116,6 +116,10 @@ Defined in `scripts/purebdcraft_creative.py`.
 | other (generic) | anything else except entity and GUI | 0.65 | workflow default | paired target, if available |
 | `entity`, `gui` | `entity`, `gui` | not sent to the model (entity: redrawn with Qwen-Image-2.1, see `scripts/atlas_rendering.py`) | none | none |
 
+A source of 8 px or less that is not a block (997 particles, such as a 3 x 3 leaf) is never sent to the model: given only
+the name it invented a whole tree or flower on a cloud. It is enlarged with Scale2x (`scripts/pixel_art_upscale.py`), which
+keeps its shape and colours.
+
 With `--speed-lora`, denoise is always 1.0 (sampling from full noise) and guidance is off. Block prompts mirror the
 captions the block LoRA is trained on, and block generation deliberately uses no style reference image: a second image
 made the model copy objects from it.

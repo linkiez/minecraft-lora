@@ -27,6 +27,7 @@ from colour_matching import match_colour_statistics
 from purebdcraft_creative import texture_category
 from qwen_cutout_keying import is_uv_sheet
 from qwen_structural_processing import is_entity_texture
+from uv_model_textures import is_uv_model_texture
 from resourcepack_layout import target_size
 from texture_frames import rgb_with_transparency_bleed
 
@@ -41,9 +42,9 @@ ATLAS_FOLDERS = frozenset({"models", "armor", "entities", "mob", "cape", "quark_
 
 
 def is_atlas_texture(relative_path: Path, frame: Image.Image) -> bool:
-    """True for entity textures and for generic textures that are model skins (by folder or rectangular islands)."""
-    if is_entity_texture(relative_path):
-        return True
+    """True for entity textures, the skin of a 3D item model, and generic textures that are model skins."""
+    if is_entity_texture(relative_path) or is_uv_model_texture(relative_path):
+        return True  # an item model's skin is scattered islands, not an icon, whatever the shape of its islands
     if texture_category(relative_path) != "texture":
         return False
     if ATLAS_FOLDERS & set(relative_path.parts):

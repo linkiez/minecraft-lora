@@ -29,6 +29,7 @@ from qwen_cutout_keying import (
 )
 from layout_registration import register_to_reference
 from atlas_rendering import is_atlas_texture, render_atlas_frame
+from pixel_art_upscale import pixel_art_upscale
 from qwen_structural_processing import (
     is_entity_texture,
     is_valid_image,
@@ -45,6 +46,11 @@ from block_refinement import (
 from cutout_rendering import render_keyed_cutout_frame, render_native_alpha_cutout_frame
 
 RenderFrame = Callable[[Image.Image, str, str, str | None], Image.Image]
+# A source this small (a 3 x 3 leaf particle) has nothing for the model to redraw: given only the name it invents a
+# scene (a whole tree on a 3 x 3 jacaranda leaf, a flower on a cloud for a snowblossom). It is only enlarged. (Blocks
+# are tiles and are always redrawn.)
+TINY_SOURCE_SIDE = 8
+
 ANIMATION_MOTION_STRENGTH = 1.0
 MAX_SCROLL_DETECTION_SIZE = 64
 SCROLL_MATCH_TOLERANCE = 1.0
@@ -383,7 +389,9 @@ def process_texture(
     seed_key = f"armor/{armour}" if armour else texture_group(relative_path, sibling_stems(source_path))
     if seed_salt:
         seed_key = f"{seed_key}#seed{seed_salt}"
-    if native_alpha and is_atlas_texture(relative_path, frames[0]):
+    if max(frames[0].size) <= TINY_SOURCE_SIDE and texture_category(relative_path) != "block":
+        generated_frames = [pixel_art_upscale(frame, target_size(frame.size, resolution)) for frame in frames]
+    elif native_alpha and is_atlas_texture(relative_path, frames[0]):
         generated_frames = [
             render_atlas_frame(
                 frame,
