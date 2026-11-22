@@ -207,7 +207,17 @@ cd output/resourcepack_1024x_pbr && zip -r ../my-pack.zip . -x '.qwen_resourcepa
   layout, so shader packs that support LabPBR can read them (see [Output files](configuration.md#output-files) for the
   channels). They are estimated from the textures and their names, not authored, so treat them as a good starting
   point. Without a shader pack they are ignored.
-- 1024 px textures are heavy. If the game stutters, generate again at a lower `--resolution`.
+- 1024 px textures are heavy: the full pack is tens of gigabytes and its block atlas is larger than any GPU can stitch,
+  so the game fails to load it. Build lighter copies instead of generating again:
+
+  ```bash
+  scripts/pack_resolutions.py                          # 512, 256, 128 and 64 px: output/packs/qwen21-<res>px(.zip)
+  scripts/pack_resolutions.py --resolutions 256 --keep-pbr
+  ```
+
+  Each copy scales every texture (animation strips keep whole frames and their `.mcmeta` frame size), drops the `_n`/`_s`
+  maps unless `--keep-pbr` is given, writes optimised PNGs and zips the result. A second run skips what is already
+  converted. Start with 256 or 128 px; 512 px is heavy on large modpacks.
 
 ## 6. Troubleshooting
 
