@@ -29,6 +29,7 @@ ENCHANTED_BOOK = "enchanted_book"
 FACE_ICON = "face_icon"
 # Block cutouts that keep the outline the model draws (plants, flowers); dense surfaces keep the block body.
 BLOCK_SPRITE = "block_sprite"
+CITIZEN_SKIN = "citizen_skin"
 NO_PIXEL_ART = "No pixel art, no square pixels, no dithering, no text, no border."
 CATEGORY_BODIES = {
     # No body asks for a margin or a smaller drawing: the model then shrinks the object (a quiver came back at 89 % of
@@ -97,6 +98,15 @@ CATEGORY_BODIES = {
         "texture in the PureBDCraft style, keeping its layout, colours and orientation."
     ),
 }
+# MineColonies citizens (8 style folders, ~3400 skins) asked for more definition. Tuned on real skins against the plain atlas
+# body: "sharp" alone barely changed anything, "crisp material" overdid it (metallic sheen stripes, freckles on skin), this
+# one adds fabric weave, stitching and hair strands without touching colours or layout.
+CATEGORY_BODIES[CITIZEN_SKIN] = (
+    CATEGORY_BODIES["atlas"]
+    + " Render it as a highly detailed, ultra-sharp hand-painted texture: visible fabric weave and stitching, folds, "
+    "individual hair strands, skin shading, crisp highlights and shadows, clean outlines. Add detail only to what is "
+    "already there."
+)
 
 
 def qwen21_prompt(
@@ -125,6 +135,8 @@ def qwen21_prompt(
             if ENCHANTED_BOOK in relative_path.as_posix()
             else texture_category(relative_path) or ""
         )
+    if category == "atlas" and "citizen" in relative_path.parts:
+        category = CITIZEN_SKIN
     chosen = {**CATEGORY_BODIES, **(bodies or {})}
     body = chosen.get(category, chosen["block"]).format(name=name)
     if category == ENCHANTED_BOOK and cover is not None:
@@ -133,7 +145,7 @@ def qwen21_prompt(
     context = folder_context(relative_path)
     if context:
         body = f"{body} Context: {context}."
-    if category in ("atlas", FACE_ICON):  # not seamless tiles: they would be told to tile
+    if category in ("atlas", CITIZEN_SKIN, FACE_ICON):  # not seamless tiles: they would be told to tile
         return f"{body} {NO_PIXEL_ART}"
     if transparent:
         return (
